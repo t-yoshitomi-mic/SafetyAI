@@ -737,7 +737,13 @@
           return JSON.parse(match[0]);
         }
       }
-
+function extractResponseText(json) {
+        var candidates = json && json.candidates;
+        if (!Array.isArray(candidates) || !candidates.length) return '';
+        var parts = candidates[0] && candidates[0].content && candidates[0].content.parts;
+        if (!Array.isArray(parts)) return '';
+        return parts.map(function (p) { return p && p.text ? p.text : ''; }).join('');
+      }
       function sleep(ms) {
         return new Promise(function (resolve) { setTimeout(resolve, ms); });
       }
