@@ -2,7 +2,7 @@
   "name": "SafeGuard AI — 安全管理AIアプリ",
   "short_name": "SafeGuard AI",
   "description": "画像・カメラから危険箇所を即時検知し、対策を指示する現場安全管理アプリ",
-  "start_url": "./safeguard_ai.html",
+  "start_url": "./index.html",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#090d16",
