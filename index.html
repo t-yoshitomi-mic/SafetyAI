@@ -839,10 +839,34 @@ function callGeminiVision(base64Data, mimeType, apiKey) {
         return res.text().catch(function () { return ''; }).then(function (errText) {
           var plainErr = errText.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
           lastError = new Error(model + ' HTTP ' + res.status + (plainErr ? ': ' + plainErr : ''));
-          if (res.status === 404 || res.status === 405) {
-            return tryNextModel();
-          }
-          return Promise.reject(lastError);
+          if (res.status === 503 || res.status === 429) {
+  return sleep(2000).then(function () {
+    return fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey
+      },
+      body: JSON.stringify(body)
+    });
+  }).then(function (retryRes) {
+    if (retryRes && retryRes.ok) {
+      return retryRes.json().then(function (json) {
+        var rawText = extractResponseText(json);
+        if (!rawText) throw new Error('Gemini応答が空です');
+        var parsed = parseJsonLoose(rawText);
+        state.resolvedModel = model;
+        parsed._usedModel = model;
+        return parsed;
+      });
+    }
+    return sleep(1500).then(tryNextModel);
+  });
+}
+if (res.status === 404 || res.status === 405) {
+  return tryNextModel();
+}
+return Promise.reject(lastError);
         });
       });
     }
