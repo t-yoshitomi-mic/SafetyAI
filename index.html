@@ -742,129 +742,114 @@
         return new Promise(function (resolve) { setTimeout(resolve, ms); });
       }
 
-      function resolveGeminiModels(apiKey) {
-        var preferred = ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash-latest'];
-        var url = '[https://generativelanguage.googleapis.com/v1beta/models?key=](https://generativelanguage.googleapis.com/v1beta/models?key=)' + encodeURIComponent(apiKey);
-        return fetch(url)
-          .then(function (res) { return res.ok ? res.json() : null; })
-          .then(function (data) {
-            if (!data || !Array.isArray(data.models)) return preferred;
-            var available = data.models
-              .filter(function (m) {
-                var name = String(m.name || '').replace(/^models\//, '');
-                var methods = m.supportedGenerationMethods || [];
-                return (
-                  methods.indexOf('generateContent') !== -1 &&
-                  name.indexOf('gemini-') === 0 &&
-                  name.indexOf('tts') === -1 &&
-                  name.indexOf('embedding') === -1 &&
-                  name.indexOf('imagen') === -1 &&
-                  name.indexOf('veo') === -1
-                );
-              })
-              .map(function (m) { return String(m.name || '').replace(/^models\//, ''); });
+     var GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta';
 
-            var ordered = [];
-            preferred.forEach(function (p) { if (available.indexOf(p) !== -1 && ordered.indexOf(p) === -1) ordered.push(p); });
-            available.forEach(function (a) { if (ordered.indexOf(a) === -1) ordered.push(a); });
-            return ordered.length ? ordered : preferred;
-          })
-          .catch(function () { return preferred; });
+function resolveGeminiModels(apiKey) {
+  var preferred = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-flash-latest'];
+  var url = GEMINI_API_BASE + '/models?key=' + encodeURIComponent(apiKey);
+  return fetch(url)
+    .then(function (res) {
+      if (!res.ok) throw new Error('モデル一覧取得エラー HTTP ' + res.status);
+      return res.json();
+    })
+    .then(function (data) {
+      if (!data || !Array.isArray(data.models)) return preferred;
+      var available = data.models
+        .filter(function (m) {
+          var name = String(m.name || '').replace(/^models\//, '');
+          var methods = m.supportedGenerationMethods || [];
+          return (
+            methods.indexOf('generateContent') !== -1 &&
+            name.indexOf('gemini-') === 0 &&
+            name.indexOf('tts') === -1 &&
+            name.indexOf('embedding') === -1 &&
+            name.indexOf('imagen') === -1 &&
+            name.indexOf('veo') === -1
+          );
+        })
+        .map(function (m) { return String(m.name || '').replace(/^models\//, ''); });
+
+      var ordered = [];
+      preferred.forEach(function (p) {
+        if (available.indexOf(p) !== -1 && ordered.indexOf(p) === -1) ordered.push(p);
+      });
+      available.forEach(function (a) {
+        if (ordered.indexOf(a) === -1) ordered.push(a);
+      });
+      return ordered.length ? ordered : preferred;
+    })
+    .catch(function () { return preferred; });
+}
+
+function callGeminiVision(base64Data, mimeType, apiKey) {
+  return resolveGeminiModels(apiKey).then(function (candidates) {
+    if (state.resolvedModel) {
+      var idx = candidates.indexOf(state.resolvedModel);
+      if (idx !== -1) candidates.splice(idx, 1);
+      candidates.unshift(state.resolvedModel);
+    }
+
+    var promptText = [
+      'あなたは熟練の安全管理者AIです。この現場画像を分析し、以下のJSON形式のみで回答してください。',
+      '{"riskScore":0-100の整数,"riskLevel":"高リスク|中リスク|注意|安全","summary":"総括","emergencyMessage":"緊急指示","recommendedPPE":["保護帽"],"hazards":[{"id":"H-1","category":"カテゴリ","title":"見出し","description":"説明","severity":"高リスク|中リスク|注意|安全","action":"対策","box_2d":[ymin,xmin,ymax,xmax]}]}'
+    ].join('\n');
+
+    var body = {
+      contents: [{
+        role: 'user',
+        parts: [
+          { text: promptText },
+          { inlineData: { mimeType: mimeType, data: base64Data } }
+        ]
+      }],
+      generationConfig: {
+        responseMimeType: 'application/json',
+        temperature: 0.2
       }
+    };
 
-      function extractResponseText(json) {
-        return json && json.candidates && json.candidates[0] &&
-          json.candidates[0].content && json.candidates[0].content.parts &&
-          json.candidates[0].content.parts[0] && json.candidates[0].content.parts[0].text;
+    var lastError = null;
+    var i = 0;
+
+    function tryNextModel() {
+      if (i >= candidates.length) {
+        return Promise.reject(lastError || new Error('利用可能なGeminiモデルが見つかりませんでした'));
       }
+      var model = candidates[i++];
+      var endpoint = GEMINI_API_BASE + '/models/' + encodeURIComponent(model) + ':generateContent';
 
-      function callGeminiVision(base64Data, mimeType, apiKey) {
-        return resolveGeminiModels(apiKey).then(function (candidates) {
-          if (state.resolvedModel) {
-            var idx = candidates.indexOf(state.resolvedModel);
-            if (idx !== -1) candidates.splice(idx, 1);
-            candidates.unshift(state.resolvedModel);
+      return fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey
+        },
+        body: JSON.stringify(body)
+      }).then(function (res) {
+        if (res.ok) {
+          return res.json().then(function (json) {
+            var rawText = extractResponseText(json);
+            if (!rawText) throw new Error('Gemini応答が空です');
+            var parsed = parseJsonLoose(rawText);
+            state.resolvedModel = model;
+            parsed._usedModel = model;
+            return parsed;
+          });
+        }
+        return res.text().catch(function () { return ''; }).then(function (errText) {
+          var plainErr = errText.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
+          lastError = new Error(model + ' HTTP ' + res.status + (plainErr ? ': ' + plainErr : ''));
+          if (res.status === 404 || res.status === 405) {
+            return tryNextModel();
           }
-
-          var promptText = [
-            'あなたは熟練の安全管理者AIです。この現場画像を分析し、以下のJSON形式のみで回答してください。',
-            '{"riskScore":0-100の整数,"riskLevel":"高リスク|中リスク|注意|安全","summary":"総括","emergencyMessage":"緊急指示","recommendedPPE":["保護帽"],"hazards":[{"id":"H-1","category":"カテゴリ","title":"見出し","description":"説明","severity":"高リスク|中リスク|注意|安全","action":"対策","box_2d":[ymin,xmin,ymax,xmax]}]}'
-          ].join('\n');
-
-          var body = {
-            contents: [{
-              role: 'user',
-              parts: [
-                { text: promptText },
-                { inlineData: { mimeType: mimeType, data: base64Data } }
-              ]
-            }],
-            generationConfig: {
-              responseMimeType: 'application/json',
-              temperature: 0.2
-            }
-          };
-
-          var lastError = null;
-          var i = 0;
-
-          function tryNextModel() {
-            if (i >= candidates.length) {
-              return Promise.reject(lastError || new Error('利用可能なGeminiモデルが見つかりませんでした'));
-            }
-            var model = candidates[i++];
-            var endpoint = '[https://generativelanguage.googleapis.com/v1beta/models/](https://generativelanguage.googleapis.com/v1beta/models/)' +
-              model + ':generateContent?key=' + encodeURIComponent(apiKey);
-
-            return fetch(endpoint, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(body)
-            }).then(function (res) {
-              if (res.ok) {
-                return res.json().then(function (json) {
-                  var rawText = extractResponseText(json);
-                  if (!rawText) throw new Error('Gemini応答が空です');
-                  var parsed = parseJsonLoose(rawText);
-                  state.resolvedModel = model;
-                  parsed._usedModel = model;
-                  return parsed;
-                });
-              }
-              return res.text().catch(function () { return ''; }).then(function (errText) {
-                lastError = new Error(model + ' HTTP ' + res.status + ': ' + errText.slice(0, 140));
-                if (res.status === 503 || res.status === 429) {
-                  return sleep(1500).then(function () {
-                    return fetch(endpoint, {
-                      method: 'POST',
-                      headers: { 'Content-Type': 'application/json' },
-                      body: JSON.stringify(body)
-                    });
-                  }).then(function (retryRes) {
-                    if (retryRes && retryRes.ok) {
-                      return retryRes.json().then(function (json) {
-                        var rawText = extractResponseText(json);
-                        if (!rawText) throw new Error('Gemini応答が空です');
-                        var parsed = parseJsonLoose(rawText);
-                        state.resolvedModel = model;
-                        parsed._usedModel = model;
-                        return parsed;
-                      });
-                    }
-                    return tryNextModel();
-                  });
-                }
-                if (res.status !== 404) {
-                  return Promise.reject(lastError);
-                }
-                return tryNextModel();
-              });
-            });
-          }
-
-          return tryNextModel();
+          return Promise.reject(lastError);
         });
-      }
+      });
+    }
+
+    return tryNextModel();
+  });
+}
 
       function runFallbackAnalysis(sampleKey) {
         return {
