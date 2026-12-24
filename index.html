@@ -858,30 +858,41 @@
       var GEMINI_API_BASE = '[https://generativelanguage.googleapis.com/v1beta](https://generativelanguage.googleapis.com/v1beta)';
 
 function resolveGeminiModels(apiKey) {
-        var preferred = ['gemini-2.5-flash', 'gemini-2.0-flash'];
-        var url = GEMINI_API_BASE + '/models?key=' + encodeURIComponent(apiKey);
-        return fetch(url)
-          .then(function (res) {
-            if (!res.ok) throw new Error('モデル一覧取得エラー HTTP ' + res.status);
-            return res.json();
-          })
-          .then(function (data) {
-            if (!data || !Array.isArray(data.models)) return preferred;
-            var available = data.models
-              .filter(function (m) {
-                var name = String(m.name || '').replace(/^models\//, '');
-                var methods = m.supportedGenerationMethods || [];
-                return (
-                  methods.indexOf('generateContent') !== -1 &&
-                  (name === 'gemini-2.5-flash' || name === 'gemini-2.0-flash')
-                );
-              })
-              .map(function (m) { return String(m.name || '').replace(/^models\//, ''); });
+  var preferred = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-flash-latest'];
+  var url = GEMINI_API_BASE + '/models?key=' + encodeURIComponent(apiKey);
+  return fetch(url)
+    .then(function (res) {
+      if (!res.ok) throw new Error('モデル一覧取得エラー HTTP ' + res.status);
+      return res.json();
+    })
+    .then(function (data) {
+      if (!data || !Array.isArray(data.models)) return preferred;
+      var available = data.models
+        .filter(function (m) {
+          var name = String(m.name || '').replace(/^models\//, '');
+          var methods = m.supportedGenerationMethods || [];
+          return (
+            methods.indexOf('generateContent') !== -1 &&
+            name.indexOf('gemini-') === 0 &&
+            name.indexOf('tts') === -1 &&
+            name.indexOf('embedding') === -1 &&
+            name.indexOf('imagen') === -1 &&
+            name.indexOf('veo') === -1
+          );
+        })
+        .map(function (m) { return String(m.name || '').replace(/^models\//, ''); });
 
-            return available.length ? available : preferred;
-          })
-          .catch(function () { return preferred; });
-      }
+      var ordered = [];
+      preferred.forEach(function (p) {
+        if (available.indexOf(p) !== -1 && ordered.indexOf(p) === -1) ordered.push(p);
+      });
+      available.forEach(function (a) {
+        if (ordered.indexOf(a) === -1) ordered.push(a);
+      });
+      return ordered.length ? ordered : preferred;
+    })
+    .catch(function () { return preferred; });
+}
 
       function callGeminiVision(base64Data, mimeType, apiKey) {
         return resolveGeminiModels(apiKey).then(function (candidates) {
