@@ -51,14 +51,16 @@
     /* カメラ起動中の専用ビューア表示 */
     body.camera-capture-active header,
     body.camera-capture-active main > :not(#cameraViewerSection),
-    body.camera-capture-active footer,
-    body.camera-capture-active #toastBanner {
+    body.camera-capture-active footer {
       display: none !important;
+    }
+    body.camera-capture-active #toastBanner {
+      z-index: 60 !important;
     }
     body.camera-capture-active main {
       max-width: none !important;
       width: 100vw !important;
-      min-height: 100vh !important;
+      min-height: 100dvh !important;
       padding: 0 !important;
       margin: 0 !important;
       display: flex;
@@ -68,7 +70,7 @@
     }
     body.camera-capture-active #cameraViewerSection {
       width: 100vw;
-      height: 100vh;
+      min-height: 100dvh;
       padding: 12px;
       display: flex;
       flex-direction: column;
@@ -79,6 +81,15 @@
       width: 100%;
       max-width: 960px;
       margin: 0 auto;
+    }
+    body.camera-capture-active #viewerContainer {
+      max-height: 78dvh;
+    }
+    body.camera-capture-active #videoEl {
+      display: block !important;
+      width: 100% !important;
+      height: 100% !important;
+      object-fit: cover;
     }
 
     .hazard-box {
