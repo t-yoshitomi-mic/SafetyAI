@@ -78,18 +78,31 @@
     ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
     ::-webkit-scrollbar-thumb:hover { background: #475569; }
 
-   @media print {
+  @media print {
       * {
         -webkit-print-color-adjust: exact !important;
         print-color-adjust: exact !important;
       }
       body { background: #ffffff !important; color: #0f172a !important; }
       .no-print { display: none !important; }
+      .grid,
+      aside {
+        display: block !important;
+      }
       .print-card {
         background: #ffffff !important;
         color: #0f172a !important;
         border: 1px solid #cbd5e1 !important;
         box-shadow: none !important;
+        margin-bottom: 16px !important;
+      }
+      .print-page-break {
+        break-before: page !important;
+        page-break-before: always !important;
+      }
+      #hazardList {
+        max-height: none !important;
+        overflow: visible !important;
       }
       #scoreValue {
         color: #0f172a !important;
@@ -297,7 +310,7 @@
           </div>
         </div>
 
-        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3 print-card">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3 print-card print-page-break">
           <div class="flex items-center justify-between">
             <h2 class="text-base font-black text-white flex items-center gap-2">
               <span>対策指示リスト</span>
