@@ -78,15 +78,12 @@
     ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
     ::-webkit-scrollbar-thumb:hover { background: #475569; }
 
-    @media print {
+   @media print {
       * {
         -webkit-print-color-adjust: exact !important;
         print-color-adjust: exact !important;
       }
-      body {
-        background: #ffffff !important;
-        color: #0f172a !important;
-      }
+      body { background: #ffffff !important; color: #0f172a !important; }
       .no-print { display: none !important; }
       .print-card {
         background: #ffffff !important;
@@ -94,30 +91,10 @@
         border: 1px solid #cbd5e1 !important;
         box-shadow: none !important;
       }
-      .print-card #scoreValue,
-      .print-card h1,
-      .print-card h2,
-      .print-card h3,
-      .print-card p,
-      .print-card span:not(.hazard-badge):not(.bg-red-600):not(.bg-orange-500):not(.bg-yellow-400):not(.bg-emerald-500) {
+      #scoreValue {
         color: #0f172a !important;
       }
-      #boxesOverlay {
-        background: transparent !important;
-      }
-      .hazard-box {
-        transform: none !important;
-        box-shadow: none !important;
-        background-color: rgba(239, 68, 68, 0.14) !important;
-      }
-      .hazard-box.border-red-500 {
-        border-color: #ef4444 !important;
-        background-color: rgba(239, 68, 68, 0.14) !important;
-      }
-      .hazard-box.border-orange-400 {
-        border-color: #fb923c !important;
-        background-color: rgba(251, 146, 60, 0.14) !important;
-      }
+    }
       .hazard-box.border-yellow-400 {
         border-color: #facc15 !important;
         background-color: rgba(250, 204, 21, 0.14) !important;
