@@ -1,0 +1,1570 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SafeGuard AI — 安全管理AIアプリ</title>
+
+  <!-- PWA / アイコン設定 -->
+  <meta name="theme-color" content="#090d16" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="SafeGuard AI" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-base: #090d16;
+      --bg-panel: #111827;
+      --bg-card: #161f32;
+      --border-subtle: rgba(148, 163, 184, 0.18);
+    }
+
+    body {
+      font-family: 'Noto Sans JP', 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: var(--bg-base);
+      color: #f8fafc;
+      overflow-x: hidden;
+    }
+
+    .ratio-4x3-land {
+      aspect-ratio: 4 / 3;
+      width: 100%;
+      max-height: 72dvh;
+    }
+    .ratio-4x3-port {
+      aspect-ratio: 3 / 4;
+      width: min(100%, 480px);
+      max-height: 72dvh;
+      margin-left: auto;
+      margin-right: auto;
+    }
+
+    #cameraOverlay {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: #050811;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      padding: 16px;
+    }
+    #cameraOverlay.active {
+      display: flex;
+    }
+    #cameraOverlayVideo {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform-origin: center center;
+    }
+
+    .hazard-box {
+      position: absolute;
+      border-width: 3px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: transform 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+      z-index: 10;
+    }
+    .hazard-box:hover,
+    .hazard-box.active {
+      z-index: 30;
+      transform: scale(1.01);
+      box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.85), 0 10px 25px rgba(0, 0, 0, 0.65);
+    }
+
+    .hazard-badge {
+      position: absolute;
+      top: -13px;
+      left: -3px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 9999px;
+      font-size: 12px;
+      font-weight: 800;
+      color: #ffffff;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.5);
+      white-space: nowrap;
+    }
+
+    @keyframes pulse-border {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.55); }
+      50% { box-shadow: 0 0 0 8px rgba(239, 68, 68, 0); }
+    }
+    .pulse-critical {
+      animation: pulse-border 1.8s infinite;
+    }
+
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+    @media print {
+      @page {
+        size: A4 portrait;
+        margin: 10mm;
+      }
+      * {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      body { background: #ffffff !important; color: #0f172a !important; }
+      .no-print,
+      #cameraOverlay { display: none !important; }
+      .grid,
+      aside {
+        display: block !important;
+      }
+      .print-card {
+        background: #ffffff !important;
+        color: #0f172a !important;
+        border: 1px solid #cbd5e1 !important;
+        box-shadow: none !important;
+        margin-bottom: 16px !important;
+      }
+      #viewerContainer {
+        transform: none !important;
+        max-height: none !important;
+      }
+      #viewerContainer.ratio-4x3-land {
+        width: 180mm !important;
+        height: 135mm !important;
+        aspect-ratio: auto !important;
+        margin: 0 auto !important;
+      }
+      #viewerContainer.ratio-4x3-port {
+        width: 120mm !important;
+        height: 160mm !important;
+        aspect-ratio: auto !important;
+        margin: 0 auto !important;
+      }
+      #previewImg {
+        width: 100% !important;
+        height: 100% !important;
+        object-fit: cover !important;
+        transform: none !important;
+      }
+      .print-page-break {
+        break-before: page !important;
+        page-break-before: always !important;
+      }
+      #hazardList {
+        max-height: none !important;
+        overflow: visible !important;
+      }
+      #scoreValue {
+        color: #0f172a !important;
+      }
+      .hazard-box.border-yellow-400 {
+        border-color: #facc15 !important;
+        background-color: rgba(250, 204, 21, 0.14) !important;
+      }
+      .hazard-box.border-emerald-400 {
+        border-color: #34d399 !important;
+        background-color: rgba(52, 211, 153, 0.14) !important;
+      }
+      .hazard-badge {
+        box-shadow: none !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-amber-400 selection:text-slate-950">
+
+  <!-- カメラ起動時専用ビューア -->
+  <div id="cameraOverlay" aria-hidden="true">
+    <div id="cameraOverlayFrame" class="relative ratio-4x3-land rounded-2xl overflow-hidden border border-slate-700 bg-black">
+      <video id="cameraOverlayVideo" autoplay playsinline muted></video>
+      <div id="cameraOverlayStatus" class="absolute top-3 left-3 px-3 py-1.5 rounded-lg bg-slate-950/80 text-xs font-bold text-amber-300 border border-slate-700">
+        カメラ起動中...
+      </div>
+    </div>
+    <div class="w-full max-w-xl space-y-2.5">
+      <div class="flex items-center gap-3 rounded-xl bg-slate-900/90 border border-slate-700 px-3 py-2">
+        <span class="text-xs font-bold text-slate-300 whitespace-nowrap">ズーム</span>
+        <input id="overlayZoomRange" type="range" min="1" max="5" step="0.05" value="1" class="flex-1 accent-amber-400 cursor-pointer" />
+        <span id="overlayZoomLabel" class="text-xs font-black text-amber-300 w-12 text-right">1.0x</span>
+        <button id="overlayResetZoomBtn" type="button" class="px-2.5 py-1 rounded-lg bg-slate-800 text-xs font-bold text-slate-200 border border-slate-600">リセット</button>
+      </div>
+      <div class="flex items-center justify-center gap-3">
+        <button id="overlaySwitchBtn" type="button" class="px-4 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-sm font-bold border border-slate-600">前後切替</button>
+        <button id="overlayCaptureBtn" type="button" class="flex-1 px-6 py-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-base font-black shadow-lg">撮影して判定</button>
+        <button id="overlayCancelBtn" type="button" class="px-4 py-3 rounded-xl bg-red-950 hover:bg-red-900 text-red-200 text-sm font-bold border border-red-500/50">戻る</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- トップヘッダー -->
+  <header class="sticky top-0 z-40 bg-slate-950/95 backdrop-blur border-b border-slate-800 no-print">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center shadow-lg shadow-amber-500/20">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m0-10.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.75c0 5.592 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.57-.598-3.75h-.152c-3.196 0-6.1-1.249-8.25-3.286zm0 13.036h.008v.008H12v-.008z" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-lg sm:text-xl font-black tracking-tight text-white">SafeGuard AI</h1>
+            <span class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40">現場安全管理</span>
+          </div>
+          <p class="text-xs text-slate-400">画像・カメラから危険箇所を即時検知し、対策を指示</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 sm:gap-3">
+        <div id="apiStatusBadge" class="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 border border-slate-700 text-slate-300">
+          <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          <span>ローカル/フォールバック準備済</span>
+        </div>
+        <button id="installAppBtn" type="button" class="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs sm:text-sm font-black transition flex items-center gap-1.5 shadow-lg shadow-amber-500/20">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+          </svg>
+          <span>インストール</span>
+        </button>
+        <button id="openSettingsBtn" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs sm:text-sm font-semibold text-white transition flex items-center gap-1.5">
+          <span>API設定</span>
+        </button>
+        <button id="printReportBtn" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs sm:text-sm font-semibold text-white transition flex items-center gap-1.5 whitespace-nowrap shrink-0">
+          <span>印刷</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- トースト通知 -->
+  <div id="toastBanner" class="hidden fixed bottom-5 right-5 z-50 max-w-md px-4 py-3 rounded-xl bg-slate-900 border border-amber-400/60 text-white shadow-2xl flex items-start gap-3 no-print">
+    <span class="text-amber-400 font-black text-lg leading-none">!</span>
+    <p id="toastMessage" class="text-sm font-medium leading-snug"></p>
+  </div>
+
+  <!-- メインコンテンツ -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 space-y-6">
+    <div id="emergencyBanner" class="hidden rounded-2xl border-2 border-red-500 bg-red-950/80 px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 pulse-critical print-card">
+      <div class="flex items-start sm:items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-red-600 text-white flex items-center justify-center font-black text-xl shrink-0">!</div>
+        <div>
+          <p class="text-xs font-extrabold tracking-wider uppercase text-red-300">EMERGENCY ALERT — 重大リスク検知</p>
+          <p id="emergencyText" class="text-sm sm:text-base font-bold text-white">直ちに作業を停止し、危険エリアから退避してください。</p>
+        </div>
+      </div>
+      <span id="emergencyScorePill" class="px-3 py-1.5 rounded-xl bg-red-600 text-white font-black text-sm self-start sm:self-center shrink-0">SCORE 0/100</span>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <section class="lg:col-span-7 space-y-4">
+        <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-4 no-print">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="inline-flex rounded-xl bg-slate-950 p-1 border border-slate-800">
+              <button id="tabCamera" type="button" class="px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold bg-amber-500 text-slate-950 transition">カメラ撮影</button>
+              <button id="tabUpload" type="button" class="px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold text-slate-300 hover:text-white transition">画像アップロード</button>
+              <button id="tabSamples" type="button" class="px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold text-slate-300 hover:text-white transition">サンプル現場</button>
+            </div>
+
+            <button id="analyzeBtn" type="button" disabled class="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-black text-sm shadow-lg shadow-emerald-500/20 transition flex items-center gap-2">
+              <span>AI安全判定を実行</span>
+            </button>
+          </div>
+
+          <!-- カメラパネル -->
+          <div id="panelCamera" class="space-y-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="startCameraBtn" type="button" class="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs sm:text-sm transition">カメラ起動</button>
+              <button id="captureBtn" type="button" disabled class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-bold text-xs sm:text-sm transition">撮影して判定</button>
+              <button id="switchCameraBtn" type="button" disabled class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-white font-semibold text-xs sm:text-sm border border-slate-700 transition">前後切替</button>
+              <span id="orientationAutoBadge" class="px-3 py-2 rounded-xl bg-slate-950 text-amber-300 font-semibold text-xs sm:text-sm border border-slate-800">縦横切替: 自動</span>
+              <button id="stopCameraBtn" type="button" disabled class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-red-900/60 disabled:opacity-40 text-slate-200 font-semibold text-xs sm:text-sm border border-slate-700 transition">停止</button>
+            </div>
+            <div id="zoomControlRow" class="flex items-center gap-3 rounded-xl bg-slate-950/80 border border-slate-800 px-3 py-2">
+              <span class="text-xs font-bold text-slate-300 whitespace-nowrap">ズーム</span>
+              <input id="zoomRange" type="range" min="1" max="5" step="0.05" value="1" disabled class="flex-1 accent-amber-400 cursor-pointer" />
+              <span id="zoomValueLabel" class="text-xs font-black text-amber-300 w-12 text-right">1.0x</span>
+              <button id="resetZoomBtn" type="button" disabled class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-xs font-bold text-slate-200 border border-slate-700 transition">リセット</button>
+            </div>
+            <p id="cameraStatus" class="text-xs text-slate-400">カメラ未起動（4:3・自動縦横）。HTTPSまたはlocalhost環境でリアルタイム撮影が可能です。</p>
+          </div>
+
+          <!-- アップロードパネル -->
+          <div id="panelUpload" class="hidden">
+            <label id="dropZone" for="fileInput" class="flex flex-col items-center justify-center border-2 border-dashed border-slate-700 hover:border-amber-400 rounded-2xl p-6 cursor-pointer bg-slate-950/60 transition text-center">
+              <p class="text-sm font-bold text-white">画像をドラッグ＆ドロップ、またはクリックして選択</p>
+              <p class="text-xs text-slate-400 mt-1">JPG / PNG / WebP 対応（自動で 4:3 に最適化）</p>
+              <input id="fileInput" type="file" accept="image/*" class="hidden" />
+            </label>
+          </div>
+
+          <!-- サンプルパネル -->
+          <div id="panelSamples" class="hidden grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <button type="button" data-sample="construction" class="sample-btn group text-left rounded-xl overflow-hidden border border-slate-700 hover:border-amber-400 bg-slate-950 transition">
+              <canvas id="thumbConstruction" width="320" height="240" class="w-full aspect-[4/3] object-cover block"></canvas>
+              <div class="p-2.5">
+                <p class="text-xs font-extrabold text-white group-hover:text-amber-300">建設現場（高所・開口部）</p>
+                <p class="text-[11px] text-slate-400">手すり未設置・ヘルメット注意</p>
+              </div>
+            </button>
+            <button type="button" data-sample="factory" class="sample-btn group text-left rounded-xl overflow-hidden border border-slate-700 hover:border-amber-400 bg-slate-950 transition">
+              <canvas id="thumbFactory" width="320" height="240" class="w-full aspect-[4/3] object-cover block"></canvas>
+              <div class="p-2.5">
+                <p class="text-xs font-extrabold text-white group-hover:text-amber-300">工場ライン（配線・油漏れ）</p>
+                <p class="text-[11px] text-slate-400">露出コード・床面滑りリスク</p>
+              </div>
+            </button>
+            <button type="button" data-sample="office" class="sample-btn group text-left rounded-xl overflow-hidden border border-slate-700 hover:border-amber-400 bg-slate-950 transition">
+              <canvas id="thumbOffice" width="320" height="240" class="w-full aspect-[4/3] object-cover block"></canvas>
+              <div class="p-2.5">
+                <p class="text-xs font-extrabold text-white group-hover:text-amber-300">オフィス・家庭（避難・電源）</p>
+                <p class="text-[11px] text-slate-400">タコ足配線・非常口塞ぎ</p>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <!-- ビューア -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl print-card">
+          <div class="px-4 py-2.5 bg-slate-950/80 border-b border-slate-800 flex items-center justify-between text-xs">
+            <span class="font-bold text-slate-200 flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+              現場ビューア（4:3・枠線クリックで対策連動）
+            </span>
+            <div class="flex items-center gap-3">
+              <label class="inline-flex items-center gap-1.5 text-slate-300 cursor-pointer no-print">
+                <input id="toggleBoxes" type="checkbox" checked class="rounded accent-amber-400" />
+                <span>枠線表示</span>
+              </label>
+              <span id="imageMeta" class="text-slate-400">未取得</span>
+            </div>
+          </div>
+
+          <div id="viewerContainer" class="relative ratio-4x3-land bg-slate-950 flex items-center justify-center overflow-hidden">
+            <video id="videoEl" autoplay playsinline muted class="hidden w-full h-full object-cover"></video>
+            <img id="previewImg" alt="解析対象画像" class="hidden w-full h-full object-cover" />
+            <div id="boxesOverlay" class="absolute inset-0 pointer-events-none"></div>
+
+            <div id="emptyState" class="text-center p-6 space-y-2">
+              <p class="text-base font-bold text-slate-300">画像を取得してAI安全判定を開始</p>
+              <p class="text-xs text-slate-500">上の「サンプル現場」をクリックするとすぐに体験できます</p>
+            </div>
+
+            <div id="loadingOverlay" class="hidden absolute inset-0 bg-slate-950/80 backdrop-blur-sm flex flex-col items-center justify-center gap-3 z-40">
+              <div class="w-12 h-12 rounded-full border-4 border-amber-400/30 border-t-amber-400 animate-spin"></div>
+              <p class="text-sm font-bold text-white">AIが危険箇所と対策を解析中...</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 右カラム -->
+      <aside class="lg:col-span-5 space-y-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4 print-card">
+          <div class="flex items-center justify-between">
+            <div>
+              <p class="text-xs font-bold text-slate-400 uppercase tracking-wider">総合リスクスコア</p>
+              <div class="flex items-baseline gap-2 mt-1">
+                <span id="scoreValue" class="text-4xl font-black text-white">--</span>
+                <span class="text-sm text-slate-400">/ 100</span>
+              </div>
+            </div>
+            <div class="text-right">
+              <span id="riskLevelBadge" class="inline-block px-3.5 py-1.5 rounded-xl text-sm font-black bg-slate-800 text-slate-300 border border-slate-700">未判定</span>
+              <p id="analysisEngineLabel" class="text-[11px] text-slate-400 mt-1">エンジン: 待機中</p>
+            </div>
+          </div>
+
+          <div class="w-full h-3 rounded-full bg-slate-950 overflow-hidden border border-slate-800">
+            <div id="scoreBar" class="h-full w-0 bg-emerald-500 transition-all duration-500"></div>
+          </div>
+
+          <p id="summaryText" class="text-sm text-slate-300 leading-relaxed">
+            現場画像を選択または撮影し、「AI安全判定を実行」を押してください。
+          </p>
+
+          <div>
+            <p class="text-xs font-bold text-slate-400 mb-2">推奨保護具・事前チェック</p>
+            <div id="ppeList" class="flex flex-wrap gap-1.5">
+              <span class="px-2.5 py-1 rounded-lg text-xs bg-slate-950 border border-slate-800 text-slate-400">判定後に表示されます</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3 print-card print-page-break">
+          <div class="flex items-center justify-between">
+            <h2 class="text-base font-black text-white flex items-center gap-2">
+              <span>対策指示リスト</span>
+              <span id="hazardCountBadge" class="px-2 py-0.5 text-xs rounded-full bg-slate-800 text-slate-300">0件</span>
+            </h2>
+            <span id="confirmedProgress" class="text-xs font-bold text-emerald-400">確認済 0/0</span>
+          </div>
+
+          <div id="hazardList" class="space-y-3 max-h-[540px] overflow-y-auto pr-1">
+            <div class="rounded-xl border border-dashed border-slate-800 p-6 text-center text-xs text-slate-500">
+              検出された危険箇所と具体的な対策がここに表示されます。
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4 no-print">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base font-black text-white">判定履歴・レポート出力</h2>
+          <p class="text-xs text-slate-400">ブラウザ（localStorage）に保存されます。クリックで再表示できます。</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="exportJsonBtn" type="button" disabled class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-xs font-bold text-sky-300 border border-slate-700 transition">JSON出力</button>
+          <button id="clearHistoryBtn" type="button" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-red-950 text-xs font-bold text-red-300 border border-slate-700 transition">履歴クリア</button>
+        </div>
+      </div>
+
+      <div id="historyGrid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+        <p class="text-xs text-slate-500 col-span-full">まだ判定履歴はありません。</p>
+      </div>
+    </section>
+
+    <footer class="bg-amber-950/30 border border-amber-500/30 rounded-2xl p-4 text-xs text-amber-200/90 leading-relaxed print-card">
+      <strong class="font-black text-amber-300">【免責事項】</strong>
+      本アプリ（SafeGuard AI）のAI判定およびバウンディングボックス表示は安全管理を支援する補助ツールであり、すべての危険や法令適合を保証するものではありません。
+    </footer>
+  </main>
+
+  <!-- API設定モーダル -->
+  <div id="settingsModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-black text-white">Gemini API 設定</h3>
+        <button id="closeSettingsBtn" type="button" class="text-slate-400 hover:text-white text-xl font-bold">&times;</button>
+      </div>
+      <div class="space-y-2">
+        <label for="apiKeyInput" class="block text-xs font-bold text-slate-300">Gemini API Key</label>
+        <input id="apiKeyInput" type="password" placeholder="AIza..." class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-amber-400" />
+      </div>
+      <div class="flex items-center justify-end gap-2 pt-2">
+        <button id="clearApiKeyBtn" type="button" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300">削除</button>
+        <button id="saveApiKeyBtn" type="button" class="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-xs font-black text-slate-950">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <canvas id="workCanvas" class="hidden"></canvas>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var STORAGE_KEYS = {
+        API_KEY: 'safeguard_gemini_api_key',
+        HISTORY: 'safeguard_analysis_history_v1'
+      };
+
+      var state = {
+        currentImageDataUrl: null,
+        currentMimeType: 'image/jpeg',
+        currentSampleKey: null,
+        currentResult: null,
+        activeHazardId: null,
+        confirmedIds: new Set(),
+        cameraStream: null,
+        facingMode: 'environment',
+        detectedOrientation: 'landscape',
+        zoom: 1,
+        zoomMin: 1,
+        zoomMax: 5,
+        zoomStep: 0.05,
+        hwZoomMin: 1,
+        hwZoomMax: 1,
+        hardwareZoomSupported: false,
+        isCameraReady: false,
+        isStartingCamera: false,
+        resolvedModel: null,
+        history: []
+      };
+
+      var deferredInstallPrompt = null;
+      var orientationDebounceTimer = null;
+
+      function $(id) { return document.getElementById(id); }
+      var els = {
+        apiStatusBadge: $('apiStatusBadge'),
+        installAppBtn: $('installAppBtn'),
+        openSettingsBtn: $('openSettingsBtn'),
+        closeSettingsBtn: $('closeSettingsBtn'),
+        settingsModal: $('settingsModal'),
+        apiKeyInput: $('apiKeyInput'),
+        saveApiKeyBtn: $('saveApiKeyBtn'),
+        clearApiKeyBtn: $('clearApiKeyBtn'),
+        printReportBtn: $('printReportBtn'),
+        toastBanner: $('toastBanner'),
+        toastMessage: $('toastMessage'),
+        emergencyBanner: $('emergencyBanner'),
+        emergencyText: $('emergencyText'),
+        emergencyScorePill: $('emergencyScorePill'),
+        tabCamera: $('tabCamera'),
+        tabUpload: $('tabUpload'),
+        tabSamples: $('tabSamples'),
+        panelCamera: $('panelCamera'),
+        panelUpload: $('panelUpload'),
+        panelSamples: $('panelSamples'),
+        cameraOverlay: $('cameraOverlay'),
+        cameraOverlayFrame: $('cameraOverlayFrame'),
+        cameraOverlayVideo: $('cameraOverlayVideo'),
+        cameraOverlayStatus: $('cameraOverlayStatus'),
+        overlayZoomRange: $('overlayZoomRange'),
+        overlayZoomLabel: $('overlayZoomLabel'),
+        overlayResetZoomBtn: $('overlayResetZoomBtn'),
+        overlaySwitchBtn: $('overlaySwitchBtn'),
+        overlayCaptureBtn: $('overlayCaptureBtn'),
+        overlayCancelBtn: $('overlayCancelBtn'),
+        startCameraBtn: $('startCameraBtn'),
+        captureBtn: $('captureBtn'),
+        switchCameraBtn: $('switchCameraBtn'),
+        orientationAutoBadge: $('orientationAutoBadge'),
+        stopCameraBtn: $('stopCameraBtn'),
+        zoomRange: $('zoomRange'),
+        zoomValueLabel: $('zoomValueLabel'),
+        resetZoomBtn: $('resetZoomBtn'),
+        cameraStatus: $('cameraStatus'),
+        viewerContainer: $('viewerContainer'),
+        dropZone: $('dropZone'),
+        fileInput: $('fileInput'),
+        analyzeBtn: $('analyzeBtn'),
+        toggleBoxes: $('toggleBoxes'),
+        imageMeta: $('imageMeta'),
+        videoEl: $('videoEl'),
+        previewImg: $('previewImg'),
+        boxesOverlay: $('boxesOverlay'),
+        emptyState: $('emptyState'),
+        loadingOverlay: $('loadingOverlay'),
+        scoreValue: $('scoreValue'),
+        riskLevelBadge: $('riskLevelBadge'),
+        analysisEngineLabel: $('analysisEngineLabel'),
+        scoreBar: $('scoreBar'),
+        summaryText: $('summaryText'),
+        ppeList: $('ppeList'),
+        hazardCountBadge: $('hazardCountBadge'),
+        confirmedProgress: $('confirmedProgress'),
+        hazardList: $('hazardList'),
+        historyGrid: $('historyGrid'),
+        exportJsonBtn: $('exportJsonBtn'),
+        clearHistoryBtn: $('clearHistoryBtn'),
+        workCanvas: $('workCanvas')
+      };
+
+      function showToast(msg, isError) {
+        els.toastMessage.textContent = msg;
+        els.toastBanner.className = 'fixed bottom-5 right-5 z-50 max-w-md px-4 py-3 rounded-xl border text-white shadow-2xl flex items-start gap-3 no-print ' +
+          (isError ? 'bg-red-950 border-red-500' : 'bg-slate-900 border-amber-400/60');
+        els.toastBanner.classList.remove('hidden');
+        clearTimeout(showToast._timer);
+        showToast._timer = setTimeout(function () { els.toastBanner.classList.add('hidden'); }, 5000);
+      }
+
+      function getApiKey() {
+        try { return (localStorage.getItem(STORAGE_KEYS.API_KEY) || '').trim(); } catch (e) { return ''; }
+      }
+
+      function updateApiBadge() {
+        var key = getApiKey();
+        els.apiStatusBadge.innerHTML = key
+          ? '<span class="w-2 h-2 rounded-full bg-sky-400"></span><span>Gemini API 有効</span>'
+          : '<span class="w-2 h-2 rounded-full bg-emerald-400"></span><span>ローカル/フォールバック準備済</span>';
+      }
+
+      function riskStyle(level) {
+        switch (level) {
+          case '高リスク':
+          case 'CRITICAL':
+            return { badge: 'bg-red-600 text-white border-red-400', boxBorder: 'border-red-500', boxBg: 'bg-red-500/15', badgeBg: 'bg-red-600', bar: 'bg-red-500' };
+          case '中リスク':
+          case 'HIGH':
+            return { badge: 'bg-orange-500 text-slate-950 border-orange-300', boxBorder: 'border-orange-400', boxBg: 'bg-orange-500/15', badgeBg: 'bg-orange-500', bar: 'bg-orange-500' };
+          case '注意':
+          case 'MEDIUM':
+            return { badge: 'bg-yellow-400 text-slate-950 border-yellow-200', boxBorder: 'border-yellow-400', boxBg: 'bg-yellow-400/15', badgeBg: 'bg-yellow-500', bar: 'bg-yellow-400' };
+          default:
+            return { badge: 'bg-emerald-500 text-slate-950 border-emerald-300', boxBorder: 'border-emerald-400', boxBg: 'bg-emerald-500/15', badgeBg: 'bg-emerald-600', bar: 'bg-emerald-500' };
+        }
+      }
+
+      function drawSampleScene(canvas, type) {
+        var ctx = canvas.getContext('2d');
+        var w = canvas.width;
+        var h = canvas.height;
+        ctx.clearRect(0, 0, w, h);
+
+        if (type === 'construction') {
+          ctx.fillStyle = '#1e293b'; ctx.fillRect(0, 0, w, h * 0.65);
+          ctx.fillStyle = '#475569'; ctx.fillRect(0, h * 0.65, w, h * 0.35);
+          ctx.fillStyle = '#090d16'; ctx.fillRect(w * 0.56, h * 0.65, w * 0.28, h * 0.35);
+          ctx.fillStyle = '#f59e0b'; ctx.fillRect(w * 0.24, h * 0.48, w * 0.09, h * 0.24);
+        } else if (type === 'factory') {
+          ctx.fillStyle = '#1e293b'; ctx.fillRect(0, 0, w, h);
+          ctx.fillStyle = '#475569'; ctx.fillRect(w * 0.08, h * 0.22, w * 0.34, h * 0.5);
+          ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 5;
+          ctx.beginPath(); ctx.moveTo(w * 0.42, h * 0.48); ctx.lineTo(w * 0.82, h * 0.84); ctx.stroke();
+        } else {
+          ctx.fillStyle = '#1e293b'; ctx.fillRect(0, 0, w, h);
+          ctx.fillStyle = '#92400e'; ctx.fillRect(w * 0.1, h * 0.52, w * 0.42, h * 0.08);
+          ctx.fillStyle = '#22c55e'; ctx.fillRect(w * 0.72, h * 0.18, w * 0.2, h * 0.6);
+        }
+      }
+
+      function initSampleThumbnails() {
+        [['thumbConstruction', 'construction'], ['thumbFactory', 'factory'], ['thumbOffice', 'office']].forEach(function (pair) {
+          var c = $(pair[0]);
+          if (c) drawSampleScene(c, pair[1]);
+        });
+      }
+
+      function resetReportUI() {
+        els.emergencyBanner.classList.add('hidden');
+        els.scoreValue.textContent = '--';
+        els.riskLevelBadge.textContent = '未判定';
+        els.riskLevelBadge.className = 'inline-block px-3.5 py-1.5 rounded-xl text-sm font-black bg-slate-800 text-slate-300 border border-slate-700';
+        els.analysisEngineLabel.textContent = 'エンジン: 待機中';
+        els.scoreBar.style.width = '0%';
+        els.summaryText.textContent = '「AI安全判定を実行」を押して危険箇所と対策を取得してください。';
+        els.ppeList.innerHTML = '<span class="px-2.5 py-1 rounded-lg text-xs bg-slate-950 border border-slate-800 text-slate-400">判定後に表示されます</span>';
+        els.hazardCountBadge.textContent = '0件';
+        els.confirmedProgress.textContent = '確認済 0/0';
+        els.hazardList.innerHTML = '<div class="rounded-xl border border-dashed border-slate-800 p-6 text-center text-xs text-slate-500">検出された危険箇所と具体的な対策がここに表示されます。</div>';
+        els.exportJsonBtn.disabled = true;
+      }
+
+      function detectOrientation() {
+        if (screen.orientation && typeof screen.orientation.type === 'string') {
+          if (screen.orientation.type.indexOf('portrait') === 0) return 'portrait';
+          if (screen.orientation.type.indexOf('landscape') === 0) return 'landscape';
+        }
+        return window.innerHeight > window.innerWidth ? 'portrait' : 'landscape';
+      }
+
+      function applyRatioClass(el, orient) {
+        if (!el) return;
+        el.classList.remove('ratio-4x3-land', 'ratio-4x3-port');
+        el.classList.add(orient === 'portrait' ? 'ratio-4x3-port' : 'ratio-4x3-land');
+      }
+
+      function syncViewerOrientation(forceRestartStream) {
+        var orient = detectOrientation();
+        var changed = orient !== state.detectedOrientation;
+        state.detectedOrientation = orient;
+        applyRatioClass(els.viewerContainer, orient);
+        applyRatioClass(els.cameraOverlayFrame, orient);
+        if (els.orientationAutoBadge) {
+          els.orientationAutoBadge.textContent = orient === 'portrait' ? '縦横切替: 自動（縦3:4）' : '縦横切替: 自動（横4:3）';
+        }
+        if ((changed || forceRestartStream) && state.cameraStream && state.isCameraReady && !state.isStartingCamera) {
+          startCamera();
+        }
+      }
+
+      function scheduleOrientationSync() {
+        clearTimeout(orientationDebounceTimer);
+        orientationDebounceTimer = setTimeout(function () {
+          syncViewerOrientation(false);
+        }, 250);
+      }
+
+      function setImageSource(dataUrl, metaText, sampleKey, orient) {
+        stopCamera(false);
+        var o = orient || detectOrientation();
+        state.detectedOrientation = o;
+        applyRatioClass(els.viewerContainer, o);
+
+        state.currentImageDataUrl = dataUrl;
+        state.currentSampleKey = sampleKey || null;
+        state.currentResult = null;
+        state.activeHazardId = null;
+        state.confirmedIds.clear();
+
+        els.previewImg.src = dataUrl;
+        els.previewImg.style.transform = 'none';
+        els.previewImg.classList.remove('hidden');
+        els.videoEl.classList.add('hidden');
+        els.emptyState.classList.add('hidden');
+        els.boxesOverlay.innerHTML = '';
+        els.imageMeta.textContent = metaText;
+        els.analyzeBtn.disabled = false;
+        resetReportUI();
+      }
+
+      function initZoomCapabilities(stream) {
+        state.zoom = 1;
+        state.zoomMin = 1;
+        state.zoomMax = 5;
+        state.zoomStep = 0.05;
+        state.hwZoomMin = 1;
+        state.hwZoomMax = 1;
+        state.hardwareZoomSupported = false;
+
+        var track = stream && stream.getVideoTracks && stream.getVideoTracks()[0];
+        if (track && typeof track.getCapabilities === 'function') {
+          try {
+            var caps = track.getCapabilities();
+            if (caps && caps.zoom && typeof caps.zoom.min === 'number' && typeof caps.zoom.max === 'number' && caps.zoom.max > caps.zoom.min) {
+              state.hardwareZoomSupported = true;
+              state.hwZoomMin = Number(caps.zoom.min.toFixed(2));
+              state.hwZoomMax = Number(caps.zoom.max.toFixed(2));
+              state.zoomMin = Math.min(1, state.hwZoomMin);
+            }
+          } catch (_) {}
+        }
+
+        [els.zoomRange, els.overlayZoomRange].forEach(function (inp) {
+          if (!inp) return;
+          inp.min = state.zoomMin;
+          inp.max = state.zoomMax;
+          inp.step = state.zoomStep;
+          inp.value = state.zoom;
+          inp.disabled = false;
+        });
+        els.resetZoomBtn.disabled = false;
+        applyZoom(state.zoom);
+      }
+
+      function resetZoomUI() {
+        state.zoom = 1;
+        state.zoomMin = 1;
+        state.zoomMax = 5;
+        state.zoomStep = 0.05;
+        state.hwZoomMin = 1;
+        state.hwZoomMax = 1;
+        state.hardwareZoomSupported = false;
+        [els.zoomRange, els.overlayZoomRange].forEach(function (inp) {
+          if (!inp) return;
+          inp.min = 1;
+          inp.max = 5;
+          inp.step = 0.05;
+          inp.value = 1;
+          inp.disabled = true;
+        });
+        els.resetZoomBtn.disabled = true;
+        els.zoomValueLabel.textContent = '1.0x';
+        if (els.overlayZoomLabel) els.overlayZoomLabel.textContent = '1.0x';
+        els.videoEl.style.transform = 'none';
+        els.cameraOverlayVideo.style.transform = 'none';
+      }
+
+      function applyZoom(value) {
+        var num = Number(value);
+        if (isNaN(num)) num = 1;
+        num = Math.max(state.zoomMin, Math.min(state.zoomMax, num));
+        state.zoom = num;
+        if (els.zoomRange) els.zoomRange.value = num;
+        if (els.overlayZoomRange) els.overlayZoomRange.value = num;
+        var label = num.toFixed(1) + 'x';
+        els.zoomValueLabel.textContent = label;
+        if (els.overlayZoomLabel) els.overlayZoomLabel.textContent = label;
+
+        var track = state.cameraStream && state.cameraStream.getVideoTracks && state.cameraStream.getVideoTracks()[0];
+        var transformVal = 'none';
+        if (state.hardwareZoomSupported && track && typeof track.applyConstraints === 'function') {
+          var hwZoom = Math.min(num, state.hwZoomMax);
+          var digitalScale = num > state.hwZoomMax ? (num / state.hwZoomMax) : 1;
+          track.applyConstraints({ advanced: [{ zoom: hwZoom }] }).catch(function () {});
+          transformVal = digitalScale > 1 ? ('scale(' + digitalScale + ')') : 'none';
+        } else {
+          transformVal = num > 1 ? ('scale(' + num + ')') : 'none';
+        }
+        els.videoEl.style.transform = transformVal;
+        els.cameraOverlayVideo.style.transform = transformVal;
+      }
+
+      function describeCameraError(err) {
+        if (!window.isSecureContext) return 'HTTPSまたはlocalhost以外ではカメラAPIが制限されます。';
+        switch (err && err.name) {
+          case 'NotAllowedError':
+          case 'PermissionDeniedError':
+            return 'カメラ権限が拒否されています。ブラウザ設定から許可してください。';
+          case 'NotFoundError':
+          case 'DevicesNotFoundError':
+            return '利用可能なカメラが見つかりません。';
+          case 'NotReadableError':
+          case 'TrackStartError':
+            return '他のアプリやタブでカメラが使用中の可能性があります。';
+          case 'OverconstrainedError':
+            return '指定したカメラ条件（向き・解像度）に非対応です。';
+          default:
+            return 'カメラ起動エラー（' + ((err && err.name) || '不明') + '）。アップロードまたはサンプルをお試しください。';
+        }
+      }
+
+      function requestStreamWithFallback(facingMode) {
+        var isPortrait = state.detectedOrientation === 'portrait';
+        var dims = isPortrait
+          ? { width: { ideal: 1200 }, height: { ideal: 1600 } }
+          : { width: { ideal: 1600 }, height: { ideal: 1200 } };
+
+        var candidates = [
+          { video: { facingMode: { ideal: facingMode }, width: dims.width, height: dims.height }, audio: false },
+          { video: { facingMode: { ideal: facingMode } }, audio: false },
+          { video: { facingMode: facingMode }, audio: false },
+          { video: true, audio: false }
+        ];
+        var idx = 0;
+        var lastError = null;
+
+        function next() {
+          if (idx >= candidates.length) return Promise.reject(lastError || new Error('Camera unavailable'));
+          var c = candidates[idx++];
+          return navigator.mediaDevices.getUserMedia(c).catch(function (err) {
+            lastError = err;
+            if (err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError')) {
+              return Promise.reject(err);
+            }
+            return next();
+          });
+        }
+        return next();
+      }
+
+      function waitForVideoReady(videoEl) {
+        if (videoEl.readyState >= 2 && videoEl.videoWidth > 0) return Promise.resolve();
+        return new Promise(function (resolve, reject) {
+          var timer = setTimeout(function () { cleanup(); reject(new Error('Video metadata timeout')); }, 8000);
+          function onLoaded() { cleanup(); resolve(); }
+          function onError() { cleanup(); reject(new Error('Video load error')); }
+          function cleanup() {
+            clearTimeout(timer);
+            videoEl.removeEventListener('loadedmetadata', onLoaded);
+            videoEl.removeEventListener('error', onError);
+          }
+          videoEl.addEventListener('loadedmetadata', onLoaded, { once: true });
+          videoEl.addEventListener('error', onError, { once: true });
+        });
+      }
+
+      function startCamera() {
+        if (state.isStartingCamera) return;
+        state.isStartingCamera = true;
+        state.detectedOrientation = detectOrientation();
+        applyRatioClass(els.viewerContainer, state.detectedOrientation);
+        applyRatioClass(els.cameraOverlayFrame, state.detectedOrientation);
+
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          state.isStartingCamera = false;
+          var msg = 'このブラウザはカメラAPIに非対応です。アップロードまたはサンプルをご利用ください。';
+          els.cameraStatus.textContent = msg;
+          showToast(msg, true);
+          return;
+        }
+        if (!window.isSecureContext) {
+          state.isStartingCamera = false;
+          var msg2 = 'HTTPSまたはlocalhostで開いてください（HTTP/file直開きではカメラがブロックされます）。';
+          els.cameraStatus.textContent = msg2;
+          showToast(msg2, true);
+          return;
+        }
+
+        if (state.cameraStream) {
+          state.cameraStream.getTracks().forEach(function (t) { t.stop(); });
+          state.cameraStream = null;
+        }
+        state.isCameraReady = false;
+        els.startCameraBtn.disabled = true;
+        els.cameraOverlay.classList.add('active');
+        els.cameraOverlay.setAttribute('aria-hidden', 'false');
+        els.cameraOverlayStatus.textContent = 'カメラを起動中...';
+        els.cameraStatus.textContent = 'カメラを起動中...';
+
+        requestStreamWithFallback(state.facingMode)
+          .then(function (stream) {
+            state.cameraStream = stream;
+            els.cameraOverlayVideo.muted = true;
+            els.cameraOverlayVideo.setAttribute('playsinline', '');
+            els.cameraOverlayVideo.srcObject = stream;
+            return waitForVideoReady(els.cameraOverlayVideo).then(function () { return els.cameraOverlayVideo.play(); });
+          })
+          .then(function () {
+            state.isCameraReady = true;
+            initZoomCapabilities(state.cameraStream);
+            els.captureBtn.disabled = false;
+            els.switchCameraBtn.disabled = false;
+            els.stopCameraBtn.disabled = false;
+            var actualOrient = els.cameraOverlayVideo.videoHeight > els.cameraOverlayVideo.videoWidth ? 'portrait' : 'landscape';
+            state.detectedOrientation = actualOrient;
+            applyRatioClass(els.viewerContainer, actualOrient);
+            applyRatioClass(els.cameraOverlayFrame, actualOrient);
+            var ratioText = actualOrient === 'portrait' ? '縦3:4' : '横4:3';
+            var info = (state.facingMode === 'environment' ? '背面' : '前面') + '・' + ratioText + '・' + els.cameraOverlayVideo.videoWidth + 'x' + els.cameraOverlayVideo.videoHeight;
+            els.cameraOverlayStatus.textContent = info;
+            els.cameraStatus.textContent = 'カメラ起動中（' + info + '）';
+          })
+          .catch(function (err) {
+            console.error(err);
+            stopCamera(true);
+            var m = describeCameraError(err);
+            els.cameraStatus.textContent = m;
+            showToast(m, true);
+          })
+          .finally(function () {
+            state.isStartingCamera = false;
+            els.startCameraBtn.disabled = false;
+          });
+      }
+
+      function stopCamera(restoreEmpty) {
+        if (state.cameraStream) {
+          state.cameraStream.getTracks().forEach(function (t) { t.stop(); });
+          state.cameraStream = null;
+        }
+        state.isCameraReady = false;
+        state.isStartingCamera = false;
+        els.cameraOverlay.classList.remove('active');
+        els.cameraOverlay.setAttribute('aria-hidden', 'true');
+        resetZoomUI();
+        els.cameraOverlayVideo.pause();
+        els.cameraOverlayVideo.srcObject = null;
+        els.videoEl.pause();
+        els.videoEl.srcObject = null;
+        els.videoEl.classList.add('hidden');
+        els.captureBtn.disabled = true;
+        els.switchCameraBtn.disabled = true;
+        els.stopCameraBtn.disabled = true;
+        if (restoreEmpty && !state.currentImageDataUrl) {
+          els.emptyState.classList.remove('hidden');
+        }
+      }
+
+      function captureFromCamera() {
+        var vid = els.cameraOverlayVideo;
+        if (!state.cameraStream || !state.isCameraReady) {
+          showToast('カメラ映像の準備完了後に撮影してください。', true);
+          return;
+        }
+        var vw = vid.videoWidth;
+        var vh = vid.videoHeight;
+        if (!vw || !vh) {
+          showToast('映像フレームを取得できませんでした。再起動をお試しください。', true);
+          return;
+        }
+
+        var orient = detectOrientation();
+        var targetRatio = orient === 'portrait' ? (3 / 4) : (4 / 3);
+
+        var digitalScale = 1;
+        if (state.hardwareZoomSupported) {
+          if (state.zoom > state.hwZoomMax) digitalScale = state.zoom / state.hwZoomMax;
+        } else if (state.zoom > 1) {
+          digitalScale = state.zoom;
+        }
+
+        var zoomW = vw / digitalScale;
+        var zoomH = vh / digitalScale;
+        var curRatio = zoomW / zoomH;
+        var cropW = zoomW;
+        var cropH = zoomH;
+        if (curRatio > targetRatio) cropW = zoomH * targetRatio;
+        else if (curRatio < targetRatio) cropH = zoomW / targetRatio;
+        var cropX = (vw - cropW) / 2;
+        var cropY = (vh - cropH) / 2;
+
+        var outW = orient === 'portrait' ? 1200 : 1600;
+        var outH = orient === 'portrait' ? 1600 : 1200;
+
+        var canvas = els.workCanvas;
+        canvas.width = outW;
+        canvas.height = outH;
+        var ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, outW, outH);
+        ctx.drawImage(vid, cropX, cropY, cropW, cropH, 0, 0, outW, outH);
+
+        var zoomLabel = state.zoom > 1 ? ' ' + state.zoom.toFixed(1) + 'x' : '';
+        var ratioLabel = orient === 'portrait' ? '縦3:4' : '横4:3';
+        setImageSource(
+          canvas.toDataURL('image/jpeg', 0.88),
+          'カメラ撮影 ' + ratioLabel + zoomLabel + ' (' + outW + 'x' + outH + ')',
+          null,
+          orient
+        );
+        runAnalysis();
+      }
+
+      function handleFile(file) {
+        if (!file || !file.type || file.type.indexOf('image/') !== 0) {
+          showToast('画像ファイル（JPG/PNG/WebP）を選択してください。', true);
+          return;
+        }
+        var reader = new FileReader();
+        reader.onload = function () {
+          var img = new Image();
+          img.onload = function () {
+            var orient = img.height > img.width ? 'portrait' : 'landscape';
+            var targetRatio = orient === 'portrait' ? (3 / 4) : (4 / 3);
+            var srcRatio = img.width / img.height;
+            var sw = img.width;
+            var sh = img.height;
+            if (srcRatio > targetRatio) sw = img.height * targetRatio;
+            else if (srcRatio < targetRatio) sh = img.width / targetRatio;
+            var sx = (img.width - sw) / 2;
+            var sy = (img.height - sh) / 2;
+
+            var outW = orient === 'portrait' ? 1200 : 1600;
+            var outH = orient === 'portrait' ? 1600 : 1200;
+            var canvas = els.workCanvas;
+            canvas.width = outW;
+            canvas.height = outH;
+            canvas.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, outW, outH);
+            setImageSource(canvas.toDataURL('image/jpeg', 0.88), file.name + ' (' + outW + 'x' + outH + ')', null, orient);
+            showToast('画像を 4:3 に最適化しました。判定を実行できます。');
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      }
+
+      function loadSample(key) {
+        var canvas = els.workCanvas;
+        canvas.width = 1200;
+        canvas.height = 900;
+        drawSampleScene(canvas, key);
+        setImageSource(canvas.toDataURL('image/jpeg', 0.9), 'サンプル: ' + key + ' (1200x900)', key, 'landscape');
+        runAnalysis();
+      }
+
+      function parseJsonLoose(rawText) {
+        var cleaned = String(rawText)
+          .replace(/^```json\s*/i, '')
+          .replace(/^```\s*/i, '')
+          .replace(/\s*```$/i, '')
+          .trim();
+        try {
+          return JSON.parse(cleaned);
+        } catch (e) {
+          var match = cleaned.match(/\{[\s\S]*\}/);
+          if (!match) throw new Error('JSON形式の応答を解析できませんでした');
+          return JSON.parse(match[0]);
+        }
+      }
+      function extractResponseText(json) {
+        var candidates = json && json.candidates;
+        if (!Array.isArray(candidates) || !candidates.length) return '';
+        var parts = candidates[0] && candidates[0].content && candidates[0].content.parts;
+        if (!Array.isArray(parts)) return '';
+        return parts.map(function (p) { return p && p.text ? p.text : ''; }).join('');
+      }
+      function sleep(ms) {
+        return new Promise(function (resolve) { setTimeout(resolve, ms); });
+      }
+
+      var GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta';
+
+      function resolveGeminiModels(apiKey) {
+        var preferred = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-flash-latest'];
+        var url = GEMINI_API_BASE + '/models?key=' + encodeURIComponent(apiKey);
+        return fetch(url)
+          .then(function (res) {
+            if (!res.ok) throw new Error('モデル一覧取得エラー HTTP ' + res.status);
+            return res.json();
+          })
+          .then(function (data) {
+            if (!data || !Array.isArray(data.models)) return preferred;
+            var available = data.models
+              .filter(function (m) {
+                var name = String(m.name || '').replace(/^models\//, '');
+                var methods = m.supportedGenerationMethods || [];
+                return (
+                  methods.indexOf('generateContent') !== -1 &&
+                  name.indexOf('gemini-') === 0 &&
+                  name.indexOf('tts') === -1 &&
+                  name.indexOf('embedding') === -1 &&
+                  name.indexOf('imagen') === -1 &&
+                  name.indexOf('veo') === -1
+                );
+              })
+              .map(function (m) { return String(m.name || '').replace(/^models\//, ''); });
+
+            var ordered = [];
+            preferred.forEach(function (p) {
+              if (available.indexOf(p) !== -1 && ordered.indexOf(p) === -1) ordered.push(p);
+            });
+            available.forEach(function (a) {
+              if (ordered.indexOf(a) === -1) ordered.push(a);
+            });
+            return ordered.length ? ordered : preferred;
+          })
+          .catch(function () { return preferred; });
+      }
+
+      function callGeminiVision(base64Data, mimeType, apiKey) {
+        return resolveGeminiModels(apiKey).then(function (candidates) {
+          if (state.resolvedModel) {
+            var idx = candidates.indexOf(state.resolvedModel);
+            if (idx !== -1) candidates.splice(idx, 1);
+            candidates.unshift(state.resolvedModel);
+          }
+
+          var promptText = [
+            'あなたは熟練の安全管理者AIです。この現場画像を分析し、以下のJSON形式のみで回答してください。',
+            '{"riskScore":0-100の整数,"riskLevel":"高リスク|中リスク|注意|安全","summary":"総括","emergencyMessage":"緊急指示","recommendedPPE":["保護帽"],"hazards":[{"id":"H-1","category":"カテゴリ","title":"見出し","description":"説明","severity":"高リスク|中リスク|注意|安全","action":"対策","box_2d":[ymin,xmin,ymax,xmax]}]}'
+          ].join('\n');
+
+          var body = {
+            contents: [{
+              role: 'user',
+              parts: [
+                { text: promptText },
+                { inlineData: { mimeType: mimeType, data: base64Data } }
+              ]
+            }],
+            generationConfig: {
+              responseMimeType: 'application/json',
+              temperature: 0.2
+            }
+          };
+
+          var lastError = null;
+          var i = 0;
+
+          function tryNextModel() {
+            if (i >= candidates.length) {
+              return Promise.reject(lastError || new Error('利用可能なGeminiモデルが見つかりませんでした'));
+            }
+            var model = candidates[i++];
+            var endpoint = GEMINI_API_BASE + '/models/' + encodeURIComponent(model) + ':generateContent';
+
+            return fetch(endpoint, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'x-goog-api-key': apiKey
+              },
+              body: JSON.stringify(body)
+            }).then(function (res) {
+              if (res.ok) {
+                return res.json().then(function (json) {
+                  var rawText = extractResponseText(json);
+                  if (!rawText) throw new Error('Gemini応答が空です');
+                  var parsed = parseJsonLoose(rawText);
+                  state.resolvedModel = model;
+                  parsed._usedModel = model;
+                  return parsed;
+                });
+              }
+              return res.text().catch(function () { return ''; }).then(function (errText) {
+                var plainErr = errText.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
+                lastError = new Error(model + ' HTTP ' + res.status + (plainErr ? ': ' + plainErr : ''));
+                if (res.status === 503 || res.status === 429) {
+                  return sleep(2000).then(function () {
+                    return fetch(endpoint, {
+                      method: 'POST',
+                      headers: {
+                        'Content-Type': 'application/json',
+                        'x-goog-api-key': apiKey
+                      },
+                      body: JSON.stringify(body)
+                    });
+                  }).then(function (retryRes) {
+                    if (retryRes && retryRes.ok) {
+                      return retryRes.json().then(function (json) {
+                        var rawText = extractResponseText(json);
+                        if (!rawText) throw new Error('Gemini応答が空です');
+                        var parsed = parseJsonLoose(rawText);
+                        state.resolvedModel = model;
+                        parsed._usedModel = model;
+                        return parsed;
+                      });
+                    }
+                    return sleep(1500).then(tryNextModel);
+                  });
+                }
+                if (res.status === 404 || res.status === 405) {
+                  return tryNextModel();
+                }
+                return Promise.reject(lastError);
+              });
+            });
+          }
+
+          return tryNextModel();
+        });
+      }
+
+      function runFallbackAnalysis(sampleKey) {
+        return {
+          engine: 'ローカル解析（フォールバック）',
+          riskScore: sampleKey === 'office' ? 68 : 84,
+          riskLevel: sampleKey === 'office' ? '中リスク' : '高リスク',
+          summary: '重点確認箇所が検出されました。作業前に養生と保護具を確認してください。',
+          emergencyMessage: '危険エリアの作業を停止し、安全措置を実施してください。',
+          recommendedPPE: ['保護帽', '安全靴', '保護メガネ'],
+          hazards: [{
+            id: 'H-1',
+            category: '現場安全',
+            title: '重点確認エリア',
+            description: '安全基準の目視確認が必要です。',
+            severity: '高リスク',
+            action: '立入制限と責任者確認を実施してください。',
+            box_2d: [250, 250, 750, 750]
+          }]
+        };
+      }
+
+      function runAnalysis() {
+        if (!state.currentImageDataUrl) return;
+        els.loadingOverlay.classList.remove('hidden');
+        els.analyzeBtn.disabled = true;
+
+        var apiKey = getApiKey();
+        var base64Data = state.currentImageDataUrl.split(',')[1] || '';
+
+        var promise = apiKey
+          ? callGeminiVision(base64Data, state.currentMimeType, apiKey)
+              .then(function (result) {
+                result.engine = 'Gemini API (' + (result._usedModel || 'auto') + ')';
+                return result;
+              })
+              .catch(function (apiErr) {
+                console.warn('Gemini API fallback:', apiErr);
+                showToast('API失敗（ローカルへ切替）: ' + (apiErr && apiErr.message ? apiErr.message : apiErr), true);
+                return runFallbackAnalysis(state.currentSampleKey);
+              })
+          : Promise.resolve(runFallbackAnalysis(state.currentSampleKey));
+
+        promise.then(function (result) {
+          var hazards = (result.hazards || []).map(function (h, i) {
+            return {
+              id: h.id || ('H-' + (i + 1)),
+              category: h.category || '一般安全',
+              title: h.title || '危険箇所',
+              description: h.description || '',
+              severity: h.severity || '注意',
+              action: h.action || '責任者に報告してください。',
+              box_2d: Array.isArray(h.box_2d) && h.box_2d.length === 4 ? h.box_2d : [200, 200, 500, 500]
+            };
+          });
+
+          var normalized = {
+            id: 'CHK-' + Date.now(),
+            timestamp: new Date().toLocaleString('ja-JP'),
+            engine: result.engine || 'ローカル解析',
+            riskScore: Math.max(0, Math.min(100, Number(result.riskScore != null ? result.riskScore : 50))),
+            riskLevel: result.riskLevel || '中リスク',
+            summary: result.summary || '',
+            emergencyMessage: result.emergencyMessage || '直ちに安全を確認してください。',
+            recommendedPPE: Array.isArray(result.recommendedPPE) ? result.recommendedPPE : [],
+            hazards: hazards,
+            thumbnail: state.currentImageDataUrl,
+            imageMeta: els.imageMeta.textContent,
+            orientation: state.detectedOrientation
+          };
+
+          state.currentResult = normalized;
+          state.activeHazardId = hazards[0] ? hazards[0].id : null;
+          renderAnalysisResult(normalized);
+          saveHistoryItem(normalized);
+          els.exportJsonBtn.disabled = false;
+        }).finally(function () {
+          els.loadingOverlay.classList.add('hidden');
+          els.analyzeBtn.disabled = false;
+        });
+      }
+
+      function renderAnalysisResult(res) {
+        var st = riskStyle(res.riskLevel);
+        els.scoreValue.textContent = res.riskScore;
+        els.riskLevelBadge.textContent = res.riskLevel;
+        els.riskLevelBadge.className = 'inline-block px-3.5 py-1.5 rounded-xl text-sm font-black border ' + st.badge;
+        els.analysisEngineLabel.textContent = 'エンジン: ' + res.engine;
+        els.scoreBar.className = 'h-full transition-all duration-500 ' + st.bar;
+        els.scoreBar.style.width = res.riskScore + '%';
+        els.summaryText.textContent = res.summary;
+        els.emergencyBanner.classList.toggle('hidden', !(res.riskScore >= 80 || res.riskLevel === '高リスク'));
+        els.emergencyText.textContent = res.emergencyMessage;
+        els.emergencyScorePill.textContent = 'SCORE ' + res.riskScore + '/100';
+        els.ppeList.innerHTML = res.recommendedPPE.map(function (p) {
+          return '<span class="px-2.5 py-1 rounded-lg text-xs font-bold bg-sky-950/70 border border-sky-500/40 text-sky-200">' + escapeHtml(p) + '</span>';
+        }).join('');
+        renderBoxes(res.hazards);
+        renderHazardCards(res.hazards);
+      }
+
+      function renderBoxes(hazards) {
+        els.boxesOverlay.innerHTML = '';
+        if (!els.toggleBoxes.checked) return;
+        hazards.forEach(function (h, idx) {
+          var b = h.box_2d;
+          var st = riskStyle(h.severity);
+          var box = document.createElement('button');
+          box.type = 'button';
+          box.dataset.hazardId = h.id;
+          box.className = 'hazard-box pointer-events-auto ' + st.boxBorder + ' ' + st.boxBg + (h.id === state.activeHazardId ? ' active' : '');
+          box.style.top = Math.max(0, Math.min(95, b[0] / 10)) + '%';
+          box.style.left = Math.max(0, Math.min(95, b[1] / 10)) + '%';
+          box.style.width = Math.max(4, (b[3] - b[1]) / 10) + '%';
+          box.style.height = Math.max(4, (b[2] - b[0]) / 10) + '%';
+          box.innerHTML = '<span class="hazard-badge ' + st.badgeBg + '">#' + (idx + 1) + ' ' + escapeHtml(h.severity) + '</span>';
+          box.addEventListener('click', function () { selectHazard(h.id); });
+          els.boxesOverlay.appendChild(box);
+        });
+      }
+
+      function renderHazardCards(hazards) {
+        els.hazardCountBadge.textContent = hazards.length + '件';
+        els.confirmedProgress.textContent = '確認済 ' + state.confirmedIds.size + '/' + hazards.length;
+        els.hazardList.innerHTML = hazards.map(function (h, idx) {
+          var st = riskStyle(h.severity);
+          return (
+            '<article data-card-id="' + h.id + '" class="rounded-xl border p-4 cursor-pointer ' +
+            (h.id === state.activeHazardId ? 'border-amber-400 bg-slate-800/90' : 'border-slate-800 bg-slate-950/70') + '">' +
+              '<div class="flex items-center gap-2">' +
+                '<span class="w-6 h-6 rounded-full ' + st.badgeBg + ' text-white text-xs font-black flex items-center justify-center">' + (idx + 1) + '</span>' +
+                '<span class="text-xs font-bold text-slate-400">' + escapeHtml(h.category) + '</span>' +
+              '</div>' +
+              '<h3 class="text-sm font-black text-white mt-2">' + escapeHtml(h.title) + '</h3>' +
+              '<p class="text-xs text-slate-300 mt-1">' + escapeHtml(h.description) + '</p>' +
+              '<p class="text-xs text-amber-300 mt-2">対策: ' + escapeHtml(h.action) + '</p>' +
+            '</article>'
+          );
+        }).join('');
+        els.hazardList.querySelectorAll('article[data-card-id]').forEach(function (c) {
+          c.addEventListener('click', function () { selectHazard(c.dataset.cardId); });
+        });
+      }
+
+      function selectHazard(id) {
+        state.activeHazardId = id;
+        if (state.currentResult) renderBoxes(state.currentResult.hazards);
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function loadHistory() {
+        try { state.history = JSON.parse(localStorage.getItem(STORAGE_KEYS.HISTORY) || '[]'); } catch (e) { state.history = []; }
+        renderHistory();
+      }
+
+      function saveHistoryItem(item) {
+        state.history = [item].concat(state.history.filter(function (h) { return h.id !== item.id; })).slice(0, 12);
+        try { localStorage.setItem(STORAGE_KEYS.HISTORY, JSON.stringify(state.history)); } catch (e) {}
+        renderHistory();
+      }
+
+      function renderHistory() {
+        if (!state.history.length) {
+          els.historyGrid.innerHTML = '<p class="text-xs text-slate-500 col-span-full">まだ判定履歴はありません。</p>';
+          return;
+        }
+        els.historyGrid.innerHTML = state.history.map(function (item) {
+          return (
+            '<div data-hist-id="' + item.id + '" class="rounded-xl border border-slate-800 bg-slate-950 overflow-hidden cursor-pointer">' +
+              '<img src="' + item.thumbnail + '" alt="履歴" class="w-full aspect-[4/3] object-cover" />' +
+              '<div class="p-3">' +
+                '<p class="text-xs font-bold text-white">' + escapeHtml(item.riskLevel) + ' ' + item.riskScore + '</p>' +
+                '<p class="text-[11px] text-slate-400 mt-1">' + escapeHtml(item.timestamp) + '</p>' +
+              '</div>' +
+            '</div>'
+          );
+        }).join('');
+        els.historyGrid.querySelectorAll('[data-hist-id]').forEach(function (card) {
+          card.addEventListener('click', function () {
+            var item = state.history.filter(function (h) { return h.id === card.dataset.histId; })[0];
+            if (!item) return;
+            setImageSource(item.thumbnail, item.imageMeta || '履歴から復元', null, item.orientation || 'landscape');
+            state.currentResult = item;
+            state.activeHazardId = item.hazards && item.hazards[0] ? item.hazards[0].id : null;
+            renderAnalysisResult(item);
+            els.exportJsonBtn.disabled = false;
+          });
+        });
+      }
+
+      function exportJson() {
+        if (!state.currentResult) return;
+        var payload = Object.assign({}, state.currentResult);
+        delete payload.thumbnail;
+        var blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url;
+        a.download = 'safeguard-report-' + Date.now() + '.json';
+        a.click();
+        URL.revokeObjectURL(url);
+      }
+
+      function initPWA() {
+        function isStandalone() {
+          return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+        }
+        if (isStandalone() && els.installAppBtn) els.installAppBtn.classList.add('hidden');
+
+        window.addEventListener('beforeinstallprompt', function (e) {
+          e.preventDefault();
+          deferredInstallPrompt = e;
+          if (els.installAppBtn && !isStandalone()) els.installAppBtn.classList.remove('hidden');
+        });
+
+        window.addEventListener('appinstalled', function () {
+          deferredInstallPrompt = null;
+          if (els.installAppBtn) els.installAppBtn.classList.add('hidden');
+          showToast('SafeGuard AI を端末にインストールしました！');
+        });
+
+        if (els.installAppBtn) {
+          els.installAppBtn.addEventListener('click', function () {
+            if (deferredInstallPrompt) {
+              deferredInstallPrompt.prompt();
+              deferredInstallPrompt.userChoice.then(function (choice) {
+                if (choice && choice.outcome === 'accepted') showToast('インストールを開始しました。');
+                deferredInstallPrompt = null;
+              });
+              return;
+            }
+            var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+            if (isIOS) showToast('iPhone/iPadでは画面下の「共有」→「ホーム画面に追加」からインストールできます。');
+            else if (!window.isSecureContext) showToast('インストールには HTTPS または localhost での公開が必要です。', true);
+            else showToast('ブラウザのメニュー（⋮）→「ホーム画面に追加」または「アプリをインストール」を押してください。');
+          });
+        }
+
+        if ('serviceWorker' in navigator && window.isSecureContext) {
+          window.addEventListener('load', function () {
+            navigator.serviceWorker.register('./sw.js').catch(function (err) {
+              console.warn('SW registration failed:', err);
+            });
+          });
+        }
+      }
+
+      function bindEvents() {
+        var tabs = [[els.tabCamera, els.panelCamera], [els.tabUpload, els.panelUpload], [els.tabSamples, els.panelSamples]];
+        tabs.forEach(function (pair) {
+          var btn = pair[0];
+          var panel = pair[1];
+          btn.addEventListener('click', function () {
+            tabs.forEach(function (p) {
+              p[0].className = 'px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold text-slate-300 hover:text-white transition';
+              p[1].classList.add('hidden');
+            });
+            btn.className = 'px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold bg-amber-500 text-slate-950 transition';
+            panel.classList.remove('hidden');
+          });
+        });
+
+        els.startCameraBtn.addEventListener('click', startCamera);
+        els.captureBtn.addEventListener('click', captureFromCamera);
+        els.overlayCaptureBtn.addEventListener('click', captureFromCamera);
+        els.switchCameraBtn.addEventListener('click', function () {
+          state.facingMode = state.facingMode === 'environment' ? 'user' : 'environment';
+          startCamera();
+        });
+        els.overlaySwitchBtn.addEventListener('click', function () {
+          state.facingMode = state.facingMode === 'environment' ? 'user' : 'environment';
+          startCamera();
+        });
+        els.overlayCancelBtn.addEventListener('click', function () {
+          stopCamera(true);
+          els.cameraStatus.textContent = 'カメラを停止しました。';
+        });
+
+        [els.zoomRange, els.overlayZoomRange].forEach(function (inp) {
+          if (!inp) return;
+          inp.addEventListener('input', function (e) { applyZoom(e.target.value); });
+        });
+        [els.resetZoomBtn, els.overlayResetZoomBtn].forEach(function (btn) {
+          if (!btn) return;
+          btn.addEventListener('click', function () { applyZoom(1); });
+        });
+
+        var pinchStartDist = 0;
+        var pinchStartZoom = 1;
+        els.cameraOverlayFrame.addEventListener('touchstart', function (e) {
+          if (!state.isCameraReady || e.touches.length !== 2) return;
+          var dx = e.touches[0].clientX - e.touches[1].clientX;
+          var dy = e.touches[0].clientY - e.touches[1].clientY;
+          pinchStartDist = Math.hypot(dx, dy);
+          pinchStartZoom = state.zoom;
+        }, { passive: true });
+
+        els.cameraOverlayFrame.addEventListener('touchmove', function (e) {
+          if (!state.isCameraReady || e.touches.length !== 2 || !pinchStartDist) return;
+          e.preventDefault();
+          var dx = e.touches[0].clientX - e.touches[1].clientX;
+          var dy = e.touches[0].clientY - e.touches[1].clientY;
+          var dist = Math.hypot(dx, dy);
+          applyZoom(pinchStartZoom * (dist / pinchStartDist));
+        }, { passive: false });
+
+        els.cameraOverlayFrame.addEventListener('touchend', function () {
+          pinchStartDist = 0;
+        }, { passive: true });
+
+        window.addEventListener('resize', scheduleOrientationSync);
+        window.addEventListener('orientationchange', scheduleOrientationSync);
+        if (screen.orientation && typeof screen.orientation.addEventListener === 'function') {
+          screen.orientation.addEventListener('change', scheduleOrientationSync);
+        }
+
+        els.stopCameraBtn.addEventListener('click', function () {
+          stopCamera(true);
+          els.cameraStatus.textContent = 'カメラを停止しました。';
+        });
+
+        els.fileInput.addEventListener('change', function (e) {
+          if (e.target.files && e.target.files[0]) handleFile(e.target.files[0]);
+        });
+        document.querySelectorAll('.sample-btn').forEach(function (btn) {
+          btn.addEventListener('click', function () { loadSample(btn.dataset.sample); });
+        });
+        els.analyzeBtn.addEventListener('click', runAnalysis);
+        els.toggleBoxes.addEventListener('change', function () {
+          if (state.currentResult) renderBoxes(state.currentResult.hazards);
+        });
+        els.printReportBtn.addEventListener('click', function () { window.print(); });
+        els.exportJsonBtn.addEventListener('click', exportJson);
+        els.clearHistoryBtn.addEventListener('click', function () {
+          state.history = [];
+          localStorage.removeItem(STORAGE_KEYS.HISTORY);
+          renderHistory();
+        });
+
+        els.openSettingsBtn.addEventListener('click', function () {
+          els.apiKeyInput.value = getApiKey();
+          els.settingsModal.classList.remove('hidden');
+        });
+        els.closeSettingsBtn.addEventListener('click', function () { els.settingsModal.classList.add('hidden'); });
+        els.saveApiKeyBtn.addEventListener('click', function () {
+          localStorage.setItem(STORAGE_KEYS.API_KEY, els.apiKeyInput.value.trim());
+          state.resolvedModel = null;
+          updateApiBadge();
+          els.settingsModal.classList.add('hidden');
+        });
+        els.clearApiKeyBtn.addEventListener('click', function () {
+          els.apiKeyInput.value = '';
+          localStorage.removeItem(STORAGE_KEYS.API_KEY);
+          state.resolvedModel = null;
+          updateApiBadge();
+        });
+      }
+
+      syncViewerOrientation(false);
+      initSampleThumbnails();
+      updateApiBadge();
+      loadHistory();
+      bindEvents();
+      initPWA();
+    })();
+  </script>
+</body>
+</html>
