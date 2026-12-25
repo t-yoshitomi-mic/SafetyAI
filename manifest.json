@@ -4,7 +4,7 @@
   "description": "画像・カメラから危険箇所を即時検知し、対策を指示する現場安全管理アプリ",
   "start_url": "./index.html",
   "display": "standalone",
-  "orientation": "portrait",
+  "orientation": "any"
   "background_color": "#090d16",
   "theme_color": "#090d16",
   "lang": "ja",
