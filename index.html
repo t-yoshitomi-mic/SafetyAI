@@ -1,0 +1,2642 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SafeGuard AI — 安全管理AIアプリ</title>
+
+  <!-- PWA / アイコン設定 -->
+  <meta name="theme-color" content="#090d16" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="SafeGuard AI" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-base: #090d16;
+      --bg-panel: #111827;
+      --bg-card: #161f32;
+      --border-subtle: rgba(148, 163, 184, 0.18);
+    }
+
+    body {
+      font-family: 'Noto Sans JP', 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: var(--bg-base);
+      color: #f8fafc;
+      overflow-x: hidden;
+    }
+
+    .ratio-4x3 {
+      aspect-ratio: 4 / 3;
+      width: 100%;
+      max-width: 960px;
+      max-height: 72dvh;
+      margin-left: auto;
+      margin-right: auto;
+    }
+
+    #cameraOverlay {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: #050811;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      padding: 16px;
+    }
+    #cameraOverlay.active {
+      display: flex;
+    }
+    #cameraOverlayFrame {
+      aspect-ratio: 4 / 3;
+      width: 100%;
+      max-width: 960px;
+      max-height: 68dvh;
+      margin: 0 auto;
+    }
+    #cameraOverlayControls {
+      width: 100%;
+      max-width: 640px;
+    }
+    #cameraOverlayActions {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+    }
+    #cameraOverlayVideo {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform-origin: center center;
+    }
+
+    @media (orientation: landscape) and (min-width: 560px) {
+      #cameraOverlay.active {
+        flex-direction: row;
+        align-items: center;
+        justify-content: center;
+        gap: 18px;
+        padding: 16px 20px;
+      }
+      #cameraOverlayFrame {
+        width: auto;
+        height: min(86dvh, calc((100vw - 330px) * 0.75));
+        max-width: calc(100vw - 310px);
+        max-height: 86dvh;
+        margin: 0;
+        flex: 0 0 auto;
+      }
+      #cameraOverlayControls {
+        width: 270px;
+        max-width: 270px;
+        height: min(86dvh, calc((100vw - 330px) * 0.75));
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 12px;
+        flex: 0 0 270px;
+      }
+      #cameraOverlayActions {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+        flex: 1;
+      }
+      #overlayCaptureBtn {
+        flex: 1;
+        min-height: 84px;
+      }
+    }
+
+    .hazard-box {
+      position: absolute;
+      border-width: 3px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: transform 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+      z-index: 10;
+    }
+    .hazard-box:hover,
+    .hazard-box.active {
+      z-index: 30;
+      transform: scale(1.01);
+      box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.85), 0 10px 25px rgba(0, 0, 0, 0.65);
+    }
+
+    .hazard-badge {
+      position: absolute;
+      top: -13px;
+      left: -3px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 9999px;
+      font-size: 12px;
+      font-weight: 800;
+      color: #ffffff;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.5);
+      white-space: nowrap;
+    }
+
+    @keyframes pulse-border {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.55); }
+      50% { box-shadow: 0 0 0 8px rgba(239, 68, 68, 0); }
+    }
+    .pulse-critical {
+      animation: pulse-border 1.8s infinite;
+    }
+
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+    @media print {
+      @page {
+        size: A4 portrait;
+        margin: 10mm;
+      }
+      * {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      body { background: #ffffff !important; color: #0f172a !important; }
+      .no-print,
+      #cameraOverlay,
+      #langModal { display: none !important; }
+      .grid,
+      aside {
+        display: block !important;
+      }
+      .print-card {
+        background: #ffffff !important;
+        color: #0f172a !important;
+        border: 1px solid #cbd5e1 !important;
+        box-shadow: none !important;
+        margin-bottom: 16px !important;
+      }
+      #viewerContainer,
+      #viewerContainer.ratio-4x3 {
+        width: 180mm !important;
+        height: 135mm !important;
+        max-width: 180mm !important;
+        max-height: none !important;
+        aspect-ratio: auto !important;
+        margin: 0 auto !important;
+        transform: none !important;
+      }
+      #previewImg {
+        width: 100% !important;
+        height: 100% !important;
+        object-fit: cover !important;
+        transform: none !important;
+      }
+      .print-page-break {
+        break-before: page !important;
+        page-break-before: always !important;
+      }
+      #hazardList {
+        max-height: none !important;
+        overflow: visible !important;
+      }
+      #scoreValue {
+        color: #0f172a !important;
+      }
+      .hazard-box.border-yellow-400 {
+        border-color: #facc15 !important;
+        background-color: rgba(250, 204, 21, 0.14) !important;
+      }
+      .hazard-box.border-emerald-400 {
+        border-color: #34d399 !important;
+        background-color: rgba(52, 211, 153, 0.14) !important;
+      }
+      .hazard-badge {
+        box-shadow: none !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-amber-400 selection:text-slate-950">
+
+  <!-- 起動時 言語選択モーダル -->
+  <div id="langModal" class="hidden fixed inset-0 z-[70] bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4 no-print">
+    <div class="bg-slate-900 border border-slate-700 rounded-3xl max-w-md w-full p-6 space-y-5 shadow-2xl">
+      <div class="text-center space-y-1">
+        <div class="w-12 h-12 mx-auto rounded-2xl bg-amber-500 text-slate-950 flex items-center justify-center shadow-lg shadow-amber-500/20 mb-2">
+          <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 21a9.004 9.004 0 008.716-6.747M12 21a9.004 9.004 0 01-8.716-6.747M12 21c2.485 0 4.5-4.03 4.5-9S14.485 3 12 3m0 18c-2.485 0-4.5-4.03-4.5-9S9.515 3 12 3m0 0a8.997 8.997 0 017.843 4.582M12 3a8.997 8.997 0 00-7.843 4.582m15.686 0A11.953 11.953 0 0112 10.5c-2.998 0-5.74-1.1-7.843-2.918m15.686 0A8.959 8.959 0 0121 12c0 .778-.099 1.533-.284 2.253m0 0A17.919 17.919 0 0112 16.5c-3.162 0-6.133-.815-8.716-2.247m0 0A9.015 9.015 0 013 12c0-1.605.42-3.113 1.157-4.418" />
+          </svg>
+        </div>
+        <h2 id="langModalTitle" class="text-xl font-black text-white">Select Language / 言語選択</h2>
+        <p id="langModalDesc" class="text-xs text-slate-400">SafeGuard AI で使用する言語を選択してください</p>
+      </div>
+      <div class="grid grid-cols-1 gap-2.5">
+        <button type="button" data-lang-choice="ja" class="lang-choice-btn flex items-center justify-between px-4 py-3 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-700 hover:border-amber-400 transition text-left">
+          <span class="font-bold text-white">🇯🇵 日本語</span>
+          <span class="text-xs text-slate-400">Japanese</span>
+        </button>
+        <button type="button" data-lang-choice="en" class="lang-choice-btn flex items-center justify-between px-4 py-3 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-700 hover:border-amber-400 transition text-left">
+          <span class="font-bold text-white">🇺🇸 English</span>
+          <span class="text-xs text-slate-400">English</span>
+        </button>
+        <button type="button" data-lang-choice="vi" class="lang-choice-btn flex items-center justify-between px-4 py-3 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-700 hover:border-amber-400 transition text-left">
+          <span class="font-bold text-white">🇻🇳 Tiếng Việt</span>
+          <span class="text-xs text-slate-400">Vietnamese</span>
+        </button>
+        <button type="button" data-lang-choice="zh" class="lang-choice-btn flex items-center justify-between px-4 py-3 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-700 hover:border-amber-400 transition text-left">
+          <span class="font-bold text-white">🇨🇳 中文 (简体)</span>
+          <span class="text-xs text-slate-400">Simplified Chinese</span>
+        </button>
+        <button type="button" data-lang-choice="id" class="lang-choice-btn flex items-center justify-between px-4 py-3 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-700 hover:border-amber-400 transition text-left">
+          <span class="font-bold text-white">🇮🇩 Bahasa Indonesia</span>
+          <span class="text-xs text-slate-400">Indonesian</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- カメラ起動時専用ビューア -->
+  <div id="cameraOverlay" aria-hidden="true">
+    <div id="cameraOverlayFrame" class="relative ratio-4x3 rounded-2xl overflow-hidden border border-slate-700 bg-black">
+      <video id="cameraOverlayVideo" autoplay playsinline muted></video>
+      <div id="cameraOverlayStatus" class="absolute top-3 left-3 px-3 py-1.5 rounded-lg bg-slate-950/80 text-xs font-bold text-amber-300 border border-slate-700"></div>
+    </div>
+    <div id="cameraOverlayControls" class="space-y-2.5">
+      <div class="flex flex-wrap items-center gap-2.5 rounded-xl bg-slate-900/90 border border-slate-700 px-3 py-2.5">
+        <div class="flex items-center justify-between w-full">
+          <span id="overlayZoomTitle" class="text-xs font-bold text-slate-300 whitespace-nowrap"></span>
+          <span id="overlayZoomLabel" class="text-xs font-black text-amber-300 text-right">1.0x</span>
+        </div>
+        <input id="overlayZoomRange" type="range" min="1" max="5" step="0.05" value="1" class="w-full accent-amber-400 cursor-pointer" />
+        <button id="overlayResetZoomBtn" type="button" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-800 text-xs font-bold text-slate-200 border border-slate-600"></button>
+      </div>
+      <div id="cameraOverlayActions">
+        <button id="overlaySwitchBtn" type="button" class="px-4 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-sm font-bold border border-slate-600"></button>
+        <button id="overlayCaptureBtn" type="button" class="flex-1 px-6 py-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-base font-black shadow-lg"></button>
+        <button id="overlayCancelBtn" type="button" class="px-4 py-3 rounded-xl bg-red-950 hover:bg-red-900 text-red-200 text-sm font-bold border border-red-500/50"></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- トップヘッダー -->
+  <header class="sticky top-0 z-40 bg-slate-950/95 backdrop-blur border-b border-slate-800 no-print">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center shadow-lg shadow-amber-500/20">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m0-10.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.75c0 5.592 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.57-.598-3.75h-.152c-3.196 0-6.1-1.249-8.25-3.286zm0 13.036h.008v.008H12v-.008z" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 id="appTitleText" class="text-lg sm:text-xl font-black tracking-tight text-white">SafeGuard AI</h1>
+            <span id="appTagBadge" class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40"></span>
+          </div>
+          <p id="appSubtitle" class="text-xs text-slate-400"></p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 sm:gap-2.5">
+        <div id="apiStatusBadge" class="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 border border-slate-700 text-slate-300"></div>
+        <button id="openLangModalBtn" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs sm:text-sm font-semibold text-white transition flex items-center gap-1.5">
+          <span>🌐</span>
+          <span id="currentLangLabel">日本語</span>
+        </button>
+        <button id="installAppBtn" type="button" class="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs sm:text-sm font-black transition flex items-center gap-1.5 shadow-lg shadow-amber-500/20">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+          </svg>
+          <span id="installAppText"></span>
+        </button>
+        <button id="openSettingsBtn" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs sm:text-sm font-semibold text-white transition flex items-center gap-1.5">
+          <span id="apiSettingsText"></span>
+        </button>
+        <button id="printReportBtn" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs sm:text-sm font-semibold text-white transition flex items-center gap-1.5 whitespace-nowrap shrink-0">
+          <span id="printText"></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- トースト通知 -->
+  <div id="toastBanner" class="hidden fixed bottom-5 right-5 z-50 max-w-md px-4 py-3 rounded-xl bg-slate-900 border border-amber-400/60 text-white shadow-2xl flex items-start gap-3 no-print">
+    <span class="text-amber-400 font-black text-lg leading-none">!</span>
+    <p id="toastMessage" class="text-sm font-medium leading-snug"></p>
+  </div>
+
+  <!-- メインコンテンツ -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 space-y-6">
+    <div id="emergencyBanner" class="hidden rounded-2xl border-2 border-red-500 bg-red-950/80 px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 pulse-critical print-card">
+      <div class="flex items-start sm:items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-red-600 text-white flex items-center justify-center font-black text-xl shrink-0">!</div>
+        <div>
+          <p id="emergencyLabel" class="text-xs font-extrabold tracking-wider uppercase text-red-300"></p>
+          <p id="emergencyText" class="text-sm sm:text-base font-bold text-white"></p>
+        </div>
+      </div>
+      <span id="emergencyScorePill" class="px-3 py-1.5 rounded-xl bg-red-600 text-white font-black text-sm self-start sm:self-center shrink-0">SCORE 0/100</span>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <section class="lg:col-span-7 space-y-4">
+        <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-4 no-print">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="inline-flex rounded-xl bg-slate-950 p-1 border border-slate-800">
+              <button id="tabCamera" type="button" class="px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold bg-amber-500 text-slate-950 transition"></button>
+              <button id="tabUpload" type="button" class="px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold text-slate-300 hover:text-white transition"></button>
+              <button id="tabSamples" type="button" class="px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold text-slate-300 hover:text-white transition"></button>
+            </div>
+
+            <button id="analyzeBtn" type="button" disabled class="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-black text-sm shadow-lg shadow-emerald-500/20 transition flex items-center gap-2">
+              <span id="analyzeBtnText"></span>
+            </button>
+          </div>
+
+          <!-- カメラパネル -->
+          <div id="panelCamera" class="space-y-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="startCameraBtn" type="button" class="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs sm:text-sm transition"></button>
+              <button id="captureBtn" type="button" disabled class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-bold text-xs sm:text-sm transition"></button>
+              <button id="switchCameraBtn" type="button" disabled class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-white font-semibold text-xs sm:text-sm border border-slate-700 transition"></button>
+              <span id="orientationAutoBadge" class="px-3 py-2 rounded-xl bg-slate-950 text-amber-300 font-semibold text-xs sm:text-sm border border-slate-800"></span>
+              <button id="stopCameraBtn" type="button" disabled class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-red-900/60 disabled:opacity-40 text-slate-200 font-semibold text-xs sm:text-sm border border-slate-700 transition"></button>
+            </div>
+            <div id="zoomControlRow" class="flex items-center gap-3 rounded-xl bg-slate-950/80 border border-slate-800 px-3 py-2">
+              <span id="zoomTitle" class="text-xs font-bold text-slate-300 whitespace-nowrap"></span>
+              <input id="zoomRange" type="range" min="1" max="5" step="0.05" value="1" disabled class="flex-1 accent-amber-400 cursor-pointer" />
+              <span id="zoomValueLabel" class="text-xs font-black text-amber-300 w-12 text-right">1.0x</span>
+              <button id="resetZoomBtn" type="button" disabled class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-xs font-bold text-slate-200 border border-slate-700 transition"></button>
+            </div>
+            <p id="cameraStatus" class="text-xs text-slate-400"></p>
+          </div>
+
+          <!-- アップロードパネル -->
+          <div id="panelUpload" class="hidden">
+            <label id="dropZone" for="fileInput" class="flex flex-col items-center justify-center border-2 border-dashed border-slate-700 hover:border-amber-400 rounded-2xl p-6 cursor-pointer bg-slate-950/60 transition text-center">
+              <p id="dropZoneTitle" class="text-sm font-bold text-white"></p>
+              <p id="dropZoneDesc" class="text-xs text-slate-400 mt-1"></p>
+              <input id="fileInput" type="file" accept="image/*" class="hidden" />
+            </label>
+          </div>
+
+          <!-- サンプルパネル -->
+          <div id="panelSamples" class="hidden grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <button type="button" data-sample="construction" class="sample-btn group text-left rounded-xl overflow-hidden border border-slate-700 hover:border-amber-400 bg-slate-950 transition">
+              <canvas id="thumbConstruction" width="320" height="240" class="w-full aspect-[4/3] object-cover block"></canvas>
+              <div class="p-2.5">
+                <p id="sample1Title" class="text-xs font-extrabold text-white group-hover:text-amber-300"></p>
+                <p id="sample1Desc" class="text-[11px] text-slate-400"></p>
+              </div>
+            </button>
+            <button type="button" data-sample="factory" class="sample-btn group text-left rounded-xl overflow-hidden border border-slate-700 hover:border-amber-400 bg-slate-950 transition">
+              <canvas id="thumbFactory" width="320" height="240" class="w-full aspect-[4/3] object-cover block"></canvas>
+              <div class="p-2.5">
+                <p id="sample2Title" class="text-xs font-extrabold text-white group-hover:text-amber-300"></p>
+                <p id="sample2Desc" class="text-[11px] text-slate-400"></p>
+              </div>
+            </button>
+            <button type="button" data-sample="office" class="sample-btn group text-left rounded-xl overflow-hidden border border-slate-700 hover:border-amber-400 bg-slate-950 transition">
+              <canvas id="thumbOffice" width="320" height="240" class="w-full aspect-[4/3] object-cover block"></canvas>
+              <div class="p-2.5">
+                <p id="sample3Title" class="text-xs font-extrabold text-white group-hover:text-amber-300"></p>
+                <p id="sample3Desc" class="text-[11px] text-slate-400"></p>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <!-- ビューア -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl print-card">
+          <div class="px-4 py-2.5 bg-slate-950/80 border-b border-slate-800 flex items-center justify-between text-xs">
+            <span class="font-bold text-slate-200 flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+              <span id="viewerTitle"></span>
+            </span>
+            <div class="flex items-center gap-3">
+              <label class="inline-flex items-center gap-1.5 text-slate-300 cursor-pointer no-print">
+                <input id="toggleBoxes" type="checkbox" checked class="rounded accent-amber-400" />
+                <span id="toggleBoxesLabel"></span>
+              </label>
+              <span id="imageMeta" class="text-slate-400"></span>
+            </div>
+          </div>
+
+          <div id="viewerContainer" class="relative ratio-4x3 bg-slate-950 flex items-center justify-center overflow-hidden">
+            <video id="videoEl" autoplay playsinline muted class="hidden w-full h-full object-cover"></video>
+            <img id="previewImg" alt="SafeGuard preview" class="hidden w-full h-full object-cover" />
+            <div id="boxesOverlay" class="absolute inset-0 pointer-events-none"></div>
+
+            <div id="emptyState" class="text-center p-6 space-y-2">
+              <p id="emptyStateTitle" class="text-base font-bold text-slate-300"></p>
+              <p id="emptyStateDesc" class="text-xs text-slate-500"></p>
+            </div>
+
+            <div id="loadingOverlay" class="hidden absolute inset-0 bg-slate-950/80 backdrop-blur-sm flex flex-col items-center justify-center gap-3 z-40">
+              <div class="w-12 h-12 rounded-full border-4 border-amber-400/30 border-t-amber-400 animate-spin"></div>
+              <p id="loadingText" class="text-sm font-bold text-white"></p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 右カラム -->
+      <aside class="lg:col-span-5 space-y-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4 print-card">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <p id="scoreTitle" class="text-xs font-bold text-slate-400 uppercase tracking-wider"></p>
+              <div class="flex items-baseline gap-2 mt-1">
+                <span id="scoreValue" class="text-4xl font-black text-white">--</span>
+                <span class="text-sm text-slate-400">/ 100</span>
+              </div>
+            </div>
+            <div class="text-right">
+              <span id="riskLevelBadge" class="inline-block px-3.5 py-1.5 rounded-xl text-sm font-black bg-slate-800 text-slate-300 border border-slate-700"></span>
+              <p id="analysisEngineLabel" class="text-[11px] text-slate-400 mt-1"></p>
+            </div>
+          </div>
+
+          <div class="w-full h-3 rounded-full bg-slate-950 overflow-hidden border border-slate-800">
+            <div id="scoreBar" class="h-full w-0 bg-emerald-500 transition-all duration-500"></div>
+          </div>
+
+          <p id="summaryText" class="text-sm text-slate-300 leading-relaxed"></p>
+
+          <!-- 音声読み上げ操作バー -->
+          <div class="flex flex-wrap items-center gap-2 pt-1 no-print">
+            <button id="speakSummaryBtn" type="button" disabled class="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 text-xs font-black transition flex items-center gap-1.5">
+              <span>🔊</span>
+              <span id="speakSummaryText"></span>
+            </button>
+            <button id="stopSpeechBtn" type="button" disabled class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 text-xs font-bold border border-slate-700 transition flex items-center gap-1.5">
+              <span>⏹</span>
+              <span id="stopSpeechText"></span>
+            </button>
+            <span id="speechLangHint" class="text-[11px] text-slate-400 ml-auto"></span>
+          </div>
+
+          <div>
+            <p id="ppeTitle" class="text-xs font-bold text-slate-400 mb-2"></p>
+            <div id="ppeList" class="flex flex-wrap gap-1.5"></div>
+          </div>
+        </div>
+
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3 print-card print-page-break">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-base font-black text-white flex items-center gap-2">
+              <span id="hazardListTitle"></span>
+              <span id="hazardCountBadge" class="px-2 py-0.5 text-xs rounded-full bg-slate-800 text-slate-300"></span>
+            </h2>
+            <div class="flex items-center gap-2 no-print">
+              <button id="speakAllHazardsBtn" type="button" disabled class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-sky-300 text-xs font-bold border border-slate-700 transition">
+                🔊 <span id="speakAllHazardsText"></span>
+              </button>
+              <span id="confirmedProgress" class="text-xs font-bold text-emerald-400"></span>
+            </div>
+          </div>
+
+          <div id="hazardList" class="space-y-3 max-h-[540px] overflow-y-auto pr-1"></div>
+        </div>
+      </aside>
+    </div>
+
+    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4 no-print">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 id="historyTitle" class="text-base font-black text-white"></h2>
+          <p id="historyDesc" class="text-xs text-slate-400"></p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="exportJsonBtn" type="button" disabled class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-xs font-bold text-sky-300 border border-slate-700 transition"></button>
+          <button id="clearHistoryBtn" type="button" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-red-950 text-xs font-bold text-red-300 border border-slate-700 transition"></button>
+        </div>
+      </div>
+
+      <div id="historyGrid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3"></div>
+    </section>
+
+    <footer id="disclaimerFooter" class="bg-amber-950/30 border border-amber-500/30 rounded-2xl p-4 text-xs text-amber-200/90 leading-relaxed print-card"></footer>
+  </main>
+
+  <!-- API設定モーダル -->
+  <div id="settingsModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 id="settingsTitle" class="text-lg font-black text-white"></h3>
+        <button id="closeSettingsBtn" type="button" class="text-slate-400 hover:text-white text-xl font-bold">&times;</button>
+      </div>
+      <div class="space-y-2">
+        <label for="apiKeyInput" id="apiKeyLabel" class="block text-xs font-bold text-slate-300"></label>
+        <input id="apiKeyInput" type="password" placeholder="AIza..." class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-amber-400" />
+      </div>
+      <div class="flex items-center justify-end gap-2 pt-2">
+        <button id="clearApiKeyBtn" type="button" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300"></button>
+        <button id="saveApiKeyBtn" type="button" class="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-xs font-black text-slate-950"></button>
+      </div>
+    </div>
+  </div>
+
+  <canvas id="workCanvas" class="hidden"></canvas>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var STORAGE_KEYS = {
+        API_KEY: 'safeguard_gemini_api_key',
+        HISTORY: 'safeguard_analysis_history_v1',
+        LANG: 'safeguard_app_language'
+      };
+
+      var TTS_LANG_MAP = {
+        ja: 'ja-JP',
+        en: 'en-US',
+        vi: 'vi-VN',
+        zh: 'zh-CN',
+        id: 'id-ID'
+      };
+
+      var I18N = {
+        ja: {
+          label: '日本語',
+          aiLangName: 'Japanese (日本語)',
+          pageTitle: 'SafeGuard AI — 安全管理AIアプリ',
+          appTitle: 'SafeGuard AI',
+          langModalTitle: 'Select Language / 言語選択',
+          langModalDesc: 'SafeGuard AI で使用する言語を選択してください',
+          appTag: '現場安全管理',
+          appSubtitle: '画像・カメラから危険箇所を即時検知し、対策を指示',
+          apiReady: 'ローカル/フォールバック準備済',
+          apiActive: 'Gemini API 有効',
+          apiEnginePrefix: 'Gemini API',
+          apiKeyLabel: 'Gemini API キー',
+          install: 'インストール',
+          apiSettings: 'API設定',
+          print: '印刷',
+          emergencyLabel: '緊急警告 — 重大リスク検知',
+          emergencyDefault: '直ちに作業を停止し、危険エリアから退避してください。',
+          scorePillPrefix: 'SCORE ',
+          tabCamera: 'カメラ撮影',
+          tabUpload: '画像アップロード',
+          tabSamples: 'サンプル現場',
+          analyzeBtn: 'AI安全判定を実行',
+          startCamera: 'カメラ起動',
+          captureBtn: '撮影して判定',
+          switchCamera: '前後切替',
+          stopCamera: '停止',
+          zoom: 'ズーム',
+          reset: 'リセット',
+          back: '戻る',
+          ratioLand: '表示比率: 4:3（横・右操作）',
+          ratioPort: '表示比率: 4:3（縦・下操作）',
+          camIdle: 'カメラ未起動（縦横4:3固定）。HTTPSまたはlocalhost環境でリアルタイム撮影が可能です。',
+          camStarting: 'カメラを起動中...',
+          camStopped: 'カメラを停止しました。',
+          camRear: '背面',
+          camFront: '前面',
+          camNotSupported: 'このブラウザはカメラAPIに対応していません。',
+          camHttpsRequired: 'カメラを利用するには HTTPS または localhost 環境で開いてください。',
+          camErrDenied: 'カメラの使用が許可されていません。ブラウザ設定で許可してください。',
+          camErrNotFound: '利用可能なカメラが見つかりません。',
+          camErrInUse: 'カメラが他のアプリまたはタブで使用中の可能性があります。',
+          camErrOverconstrained: '指定されたカメラ設定はサポートされていません。',
+          camErrUnknown: 'カメラエラーが発生しました。',
+          camWaitReady: 'カメラの準備が完了するまでお待ちください。',
+          camCaptureFail: 'フレームの取得に失敗しました。',
+          fileInvalid: '画像ファイル（JPG / PNG / WebP）を選択してください。',
+          dropTitle: '画像をドラッグ＆ドロップ、またはクリックして選択',
+          dropDesc: 'JPG / PNG / WebP 対応（自動で 4:3 に最適化）',
+          s1Title: '建設現場（高所・開口部）',
+          s1Desc: '手すり未設置・ヘルメット注意',
+          s2Title: '工場ライン（配線・油漏れ）',
+          s2Desc: '露出コード・床面滑りリスク',
+          s3Title: 'オフィス・家庭（避難・電源）',
+          s3Desc: 'タコ足配線・非常口塞ぎ',
+          samplePrefix: 'サンプル: ',
+          cameraMetaPrefix: 'カメラ 4:3',
+          historyMetaFallback: '履歴画像',
+          historyImgAlt: '履歴画像',
+          viewerTitle: '現場ビューア（4:3・枠線クリックで対策連動）',
+          toggleBoxes: '枠線表示',
+          metaUnset: '未取得',
+          emptyTitle: '画像を取得してAI安全判定を開始',
+          emptyDesc: '上の「サンプル現場」をクリックするとすぐに体験できます',
+          loading: 'AIが危険箇所と対策を解析中...',
+          scoreTitle: '総合リスクスコア',
+          unjudged: '未判定',
+          enginePrefix: 'エンジン: ',
+          engineWait: '待機中',
+          engineLocal: 'ローカル解析（フォールバック）',
+          summaryDefault: '現場画像を選択または撮影し、「AI安全判定を実行」を押してください。',
+          summaryAfterImage: '「AI安全判定を実行」を押して危険箇所と対策を取得してください。',
+          ppeTitle: '推奨保護具・事前チェック',
+          ppeEmpty: '判定後に表示されます',
+          hazardListTitle: '対策指示リスト',
+          countUnit: '件',
+          confirmed: '確認済',
+          hazardEmpty: '検出された危険箇所と具体的な対策がここに表示されます。',
+          actionPrefix: '対策: ',
+          historyTitle: '判定履歴・レポート出力',
+          historyDesc: 'ブラウザ（localStorage）に保存されます。クリックで再表示できます。',
+          exportJson: 'JSON出力',
+          clearHistory: '履歴クリア',
+          historyEmpty: 'まだ判定履歴はありません。',
+          disclaimerTitle: '【免責事項】',
+          disclaimerText: '本アプリ（SafeGuard AI）のAI判定およびバウンディングボックス表示は安全管理を支援する補助ツールであり、すべての危険や法令適合を保証するものではありません。',
+          settingsTitle: 'Gemini API 設定',
+          btnDelete: '削除',
+          btnSave: '保存',
+          toastApiSaved: 'APIキーを保存しました。',
+          toastApiCleared: 'APIキーを削除しました。',
+          toastInstalled: 'SafeGuard AI をインストールしました。',
+          toastInstallIOS: 'iPhone/iPadでは「共有」→「ホーム画面に追加」を選択してください。',
+          toastInstallHttps: 'インストールには HTTPS または localhost 環境が必要です。',
+          toastInstallMenu: 'ブラウザのメニューから「ホーム画面に追加」または「アプリをインストール」を選択してください。',
+          fallbackSummary: '重点確認箇所が検出されました。作業前に養生と保護具を確認してください。',
+          fallbackEmergency: '危険エリアの作業を停止し、安全措置を実施してください。',
+          fallbackPPE: ['保護帽', '安全靴', '保護メガネ'],
+          fallbackCat: '現場安全',
+          fallbackTitle: '重点確認エリア',
+          fallbackDesc: '安全基準の目視確認が必要です。',
+          fallbackAction: '立入制限と責任者確認を実施してください。',
+          fallbackLevelHigh: '高リスク',
+          fallbackLevelMedium: '注意',
+          toastImgOpt: '画像を 4:3 に最適化しました。判定を実行できます。',
+          toastApiFallback: 'API失敗（ローカルへ切替）: ',
+          speakSummary: 'サマリー読み上げ',
+          speakAllHazards: '全件読み上げ',
+          speakItem: '読み上げ',
+          stopSpeech: '停止',
+          speechPrefix: '音声: ',
+          speechUnsupported: 'このブラウザは音声読み上げに対応していません。',
+          localizeLevel: function (level) {
+            var u = String(level || '').toUpperCase();
+            if (u === 'CRITICAL' || u === 'HIGH RISK' || level === '高リスク') return '高リスク';
+            if (u === 'HIGH' || u === 'MEDIUM RISK' || level === '中リスク') return '中リスク';
+            if (u === 'MEDIUM' || u === 'CAUTION' || level === '注意') return '注意';
+            if (u === 'SAFE' || u === 'LOW' || level === '安全') return '安全';
+            return level;
+          },
+          speechScorePhrase: function (score, level, summary, ppe, isEmergency, emergencyMsg) {
+            var parts = [];
+            if (isEmergency && emergencyMsg) parts.push('緊急警告。' + emergencyMsg);
+            parts.push('総合リスクスコアは100点中' + score + '点、判定は' + level + 'です。');
+            if (summary) parts.push(summary);
+            if (ppe && ppe.length) parts.push('推奨保護具は、' + ppe.join('、') + 'です。');
+            return parts.join(' ');
+          },
+          speechHazardPhrase: function (idx, h) {
+            return '項目' + idx + '、' + h.category + '、' + h.title + '。重要度' + h.severity + '。' +
+              (h.description ? h.description + '。' : '') + '対策は、' + h.action;
+          }
+        },
+        en: {
+          label: 'English',
+          aiLangName: 'English',
+          pageTitle: 'SafeGuard AI — Safety Management App',
+          appTitle: 'SafeGuard AI',
+          langModalTitle: 'Select Language',
+          langModalDesc: 'Select the language to use in SafeGuard AI',
+          appTag: 'Site Safety',
+          appSubtitle: 'Detect hazards instantly from camera or images with AI',
+          apiReady: 'Local / Fallback Ready',
+          apiActive: 'Gemini API Active',
+          apiEnginePrefix: 'Gemini API',
+          apiKeyLabel: 'Gemini API Key',
+          install: 'Install',
+          apiSettings: 'API Settings',
+          print: 'Print',
+          emergencyLabel: 'EMERGENCY ALERT — CRITICAL RISK DETECTED',
+          emergencyDefault: 'Stop work immediately and evacuate the hazard area.',
+          scorePillPrefix: 'SCORE ',
+          tabCamera: 'Camera',
+          tabUpload: 'Upload Image',
+          tabSamples: 'Samples',
+          analyzeBtn: 'Run AI Safety Check',
+          startCamera: 'Start Camera',
+          captureBtn: 'Capture & Check',
+          switchCamera: 'Switch Cam',
+          stopCamera: 'Stop',
+          zoom: 'Zoom',
+          reset: 'Reset',
+          back: 'Back',
+          ratioLand: 'Aspect: 4:3 (Landscape)',
+          ratioPort: 'Aspect: 4:3 (Portrait)',
+          camIdle: 'Camera stopped (4:3 fixed). HTTPS or localhost is required for live capture.',
+          camStarting: 'Starting camera...',
+          camStopped: 'Camera stopped.',
+          camRear: 'REAR',
+          camFront: 'FRONT',
+          camNotSupported: 'Camera API is not supported on this browser.',
+          camHttpsRequired: 'Open via HTTPS or localhost to use the camera.',
+          camErrDenied: 'Camera permission denied. Please allow it in browser settings.',
+          camErrNotFound: 'No available camera device found.',
+          camErrInUse: 'Camera may be in use by another app or tab.',
+          camErrOverconstrained: 'Requested camera constraints are not supported.',
+          camErrUnknown: 'A camera error occurred.',
+          camWaitReady: 'Please wait until the camera is ready.',
+          camCaptureFail: 'Could not capture video frame.',
+          fileInvalid: 'Please select an image file (JPG / PNG / WebP).',
+          dropTitle: 'Drag & drop an image here, or click to select',
+          dropDesc: 'JPG / PNG / WebP (auto-cropped to 4:3)',
+          s1Title: 'Construction Site (Heights)',
+          s1Desc: 'Missing guardrail / helmet warning',
+          s2Title: 'Factory Line (Wires / Oil)',
+          s2Desc: 'Exposed cables / slip hazard',
+          s3Title: 'Office / Home (Exit / Power)',
+          s3Desc: 'Overloaded outlet / blocked exit',
+          samplePrefix: 'Sample: ',
+          cameraMetaPrefix: 'Camera 4:3',
+          historyMetaFallback: 'History Image',
+          historyImgAlt: 'History image',
+          viewerTitle: 'Site Viewer (4:3 — Click boxes for actions)',
+          toggleBoxes: 'Show Boxes',
+          metaUnset: 'None',
+          emptyTitle: 'Capture or select an image to start',
+          emptyDesc: 'Click "Samples" above to try immediately',
+          loading: 'AI is analyzing hazards and actions...',
+          scoreTitle: 'Overall Risk Score',
+          unjudged: 'Pending',
+          enginePrefix: 'Engine: ',
+          engineWait: 'Idle',
+          engineLocal: 'Local Analysis (Fallback)',
+          summaryDefault: 'Select or capture a site image, then tap "Run AI Safety Check".',
+          summaryAfterImage: 'Tap "Run AI Safety Check" to detect hazards and countermeasures.',
+          ppeTitle: 'Recommended PPE & Checks',
+          ppeEmpty: 'Shown after analysis',
+          hazardListTitle: 'Countermeasures',
+          countUnit: ' items',
+          confirmed: 'Checked',
+          hazardEmpty: 'Detected hazards and specific actions will appear here.',
+          actionPrefix: 'Action: ',
+          historyTitle: 'History & Export',
+          historyDesc: 'Saved in browser (localStorage). Click to restore.',
+          exportJson: 'Export JSON',
+          clearHistory: 'Clear History',
+          historyEmpty: 'No analysis history yet.',
+          disclaimerTitle: '[Disclaimer] ',
+          disclaimerText: 'AI assessments and bounding boxes in SafeGuard AI are assistive tools only and do not guarantee detection of all hazards or legal compliance.',
+          settingsTitle: 'Gemini API Settings',
+          btnDelete: 'Delete',
+          btnSave: 'Save',
+          toastApiSaved: 'API key saved.',
+          toastApiCleared: 'API key deleted.',
+          toastInstalled: 'SafeGuard AI has been installed.',
+          toastInstallIOS: 'On iPhone/iPad, tap Share then Add to Home Screen.',
+          toastInstallHttps: 'HTTPS or localhost is required to install.',
+          toastInstallMenu: 'Open your browser menu and choose Install app or Add to Home Screen.',
+          fallbackSummary: 'Key inspection area detected. Check protective gear and barriers before work.',
+          fallbackEmergency: 'Stop work in the hazard zone and implement safety measures.',
+          fallbackPPE: ['Hard Hat', 'Safety Boots', 'Safety Glasses'],
+          fallbackCat: 'Site Safety',
+          fallbackTitle: 'Priority Check Area',
+          fallbackDesc: 'Visual verification against safety standards is required.',
+          fallbackAction: 'Restrict access and consult the site supervisor.',
+          fallbackLevelHigh: 'CRITICAL',
+          fallbackLevelMedium: 'MEDIUM',
+          toastImgOpt: 'Image optimized to 4:3. Ready to analyze.',
+          toastApiFallback: 'API failed (switched to local): ',
+          speakSummary: 'Read Summary',
+          speakAllHazards: 'Read All',
+          speakItem: 'Speak',
+          stopSpeech: 'Stop',
+          speechPrefix: 'Voice: ',
+          speechUnsupported: 'Speech synthesis is not supported in this browser.',
+          localizeLevel: function (level) {
+            var u = String(level || '').toUpperCase();
+            if (u === 'CRITICAL' || level === '高リスク') return 'CRITICAL';
+            if (u === 'HIGH' || level === '中リスク') return 'HIGH';
+            if (u === 'MEDIUM' || level === '注意') return 'MEDIUM';
+            if (u === 'SAFE' || u === 'LOW' || level === '安全') return 'SAFE';
+            return level;
+          },
+          speechScorePhrase: function (score, level, summary, ppe, isEmergency, emergencyMsg) {
+            var parts = [];
+            if (isEmergency && emergencyMsg) parts.push('Emergency alert. ' + emergencyMsg);
+            parts.push('Overall risk score is ' + score + ' out of 100, rated ' + level + '.');
+            if (summary) parts.push(summary);
+            if (ppe && ppe.length) parts.push('Recommended protective gear: ' + ppe.join(', ') + '.');
+            return parts.join(' ');
+          },
+          speechHazardPhrase: function (idx, h) {
+            return 'Item ' + idx + ', ' + h.category + ', ' + h.title + '. Severity ' + h.severity + '. ' +
+              (h.description ? h.description + '. ' : '') + 'Action: ' + h.action;
+          }
+        },
+        vi: {
+          label: 'Tiếng Việt',
+          aiLangName: 'Vietnamese (Tiếng Việt)',
+          pageTitle: 'SafeGuard AI — Quản lý an toàn bằng AI',
+          appTitle: 'SafeGuard AI',
+          langModalTitle: 'Chọn ngôn ngữ',
+          langModalDesc: 'Chọn ngôn ngữ sử dụng trong SafeGuard AI',
+          appTag: 'An toàn công trường',
+          appSubtitle: 'Phát hiện nguy hiểm tức thì từ ảnh/camera và đề xuất biện pháp',
+          apiReady: 'Sẵn sàng cục bộ/dự phòng',
+          apiActive: 'Gemini API đang bật',
+          apiEnginePrefix: 'Gemini API',
+          apiKeyLabel: 'Khóa Gemini API',
+          install: 'Cài đặt',
+          apiSettings: 'Cài đặt API',
+          print: 'In',
+          emergencyLabel: 'CẢNH BÁO KHẨN CẤP — RỦI RO NGHIÊM TRỌNG',
+          emergencyDefault: 'Ngừng công việc ngay lập tức và rời khỏi khu vực nguy hiểm.',
+          scorePillPrefix: 'ĐIỂM ',
+          tabCamera: 'Chụp ảnh',
+          tabUpload: 'Tải ảnh lên',
+          tabSamples: 'Ảnh mẫu',
+          analyzeBtn: 'Chạy đánh giá an toàn AI',
+          startCamera: 'Bật camera',
+          captureBtn: 'Chụp & Đánh giá',
+          switchCamera: 'Đổi cam',
+          stopCamera: 'Dừng',
+          zoom: 'Thu phóng',
+          reset: 'Đặt lại',
+          back: 'Quay lại',
+          ratioLand: 'Tỷ lệ: 4:3 (Ngang)',
+          ratioPort: 'Tỷ lệ: 4:3 (Dọc)',
+          camIdle: 'Camera đang tắt (cố định 4:3). Cần HTTPS hoặc localhost.',
+          camStarting: 'Đang mở camera...',
+          camStopped: 'Đã tắt camera.',
+          camRear: 'SAU',
+          camFront: 'TRƯỚC',
+          camNotSupported: 'Trình duyệt này không hỗ trợ camera.',
+          camHttpsRequired: 'Cần mở bằng HTTPS hoặc localhost để dùng camera.',
+          camErrDenied: 'Quyền truy cập camera bị từ chối. Vui lòng cấp quyền trong cài đặt.',
+          camErrNotFound: 'Không tìm thấy camera khả dụng.',
+          camErrInUse: 'Camera có thể đang được ứng dụng khác sử dụng.',
+          camErrOverconstrained: 'Cấu hình camera không được hỗ trợ.',
+          camErrUnknown: 'Đã xảy ra lỗi camera.',
+          camWaitReady: 'Vui lòng chờ camera sẵn sàng.',
+          camCaptureFail: 'Không thể chụp khung hình.',
+          fileInvalid: 'Vui lòng chọn tệp ảnh (JPG / PNG / WebP).',
+          dropTitle: 'Kéo thả ảnh hoặc nhấn để chọn ảnh',
+          dropDesc: 'Hỗ trợ JPG / PNG / WebP (tự động cắt 4:3)',
+          s1Title: 'Công trường (Trên cao)',
+          s1Desc: 'Thiếu lan can / chú ý mũ bảo hộ',
+          s2Title: 'Nhà máy (Dây điện / Dầu)',
+          s2Desc: 'Dây hở / nguy cơ trơn trượt',
+          s3Title: 'Văn phòng (Lối thoát / Điện)',
+          s3Desc: 'Ổ cắm quá tải / chắn lối thoát',
+          samplePrefix: 'Mẫu: ',
+          cameraMetaPrefix: 'Camera 4:3',
+          historyMetaFallback: 'Ảnh lịch sử',
+          historyImgAlt: 'Ảnh lịch sử',
+          viewerTitle: 'Xem hiện trường (4:3 — Chạm khung để xem biện pháp)',
+          toggleBoxes: 'Hiện khung',
+          metaUnset: 'Chưa có',
+          emptyTitle: 'Chọn hoặc chụp ảnh để bắt đầu',
+          emptyDesc: 'Chọn "Ảnh mẫu" ở trên để dùng thử ngay',
+          loading: 'AI đang phân tích nguy hiểm và biện pháp...',
+          scoreTitle: 'Điểm rủi ro tổng hợp',
+          unjudged: 'Chưa đánh giá',
+          enginePrefix: 'Bộ máy: ',
+          engineWait: 'Đang chờ',
+          engineLocal: 'Phân tích cục bộ (Dự phòng)',
+          summaryDefault: 'Chọn hoặc chụp ảnh hiện trường rồi nhấn "Chạy đánh giá an toàn AI".',
+          summaryAfterImage: 'Nhấn "Chạy đánh giá an toàn AI" để xem kết quả.',
+          ppeTitle: 'Bảo hộ lao động khuyến nghị',
+          ppeEmpty: 'Hiển thị sau khi đánh giá',
+          hazardListTitle: 'Danh sách biện pháp',
+          countUnit: ' mục',
+          confirmed: 'Đã xem',
+          hazardEmpty: 'Các điểm nguy hiểm và biện pháp cụ thể sẽ hiển thị tại đây.',
+          actionPrefix: 'Biện pháp: ',
+          historyTitle: 'Lịch sử & Xuất báo cáo',
+          historyDesc: 'Lưu trên trình duyệt (localStorage). Nhấn để mở lại.',
+          exportJson: 'Xuất JSON',
+          clearHistory: 'Xóa lịch sử',
+          historyEmpty: 'Chưa có lịch sử đánh giá.',
+          disclaimerTitle: '[Lưu ý miễn trừ] ',
+          disclaimerText: 'Kết quả AI trong SafeGuard AI chỉ mang tính hỗ trợ an toàn và không đảm bảo phát hiện mọi nguy cơ hay tuân thủ pháp luật.',
+          settingsTitle: 'Cài đặt Gemini API',
+          btnDelete: 'Xóa',
+          btnSave: 'Lưu',
+          toastApiSaved: 'Đã lưu khóa API.',
+          toastApiCleared: 'Đã xóa khóa API.',
+          toastInstalled: 'Đã cài đặt SafeGuard AI.',
+          toastInstallIOS: 'Trên iPhone/iPad: chọn Chia sẻ → Thêm vào màn hình chính.',
+          toastInstallHttps: 'Cần HTTPS hoặc localhost để cài đặt.',
+          toastInstallMenu: 'Mở menu trình duyệt → Cài đặt ứng dụng / Thêm vào màn hình chính.',
+          fallbackSummary: 'Đã phát hiện khu vực cần kiểm tra trọng điểm. Kiểm tra đồ bảo hộ trước khi làm.',
+          fallbackEmergency: 'Ngừng làm việc tại khu vực nguy hiểm và thực hiện biện pháp an toàn.',
+          fallbackPPE: ['Mũ bảo hộ', 'Giày bảo hộ', 'Kính bảo hộ'],
+          fallbackCat: 'An toàn công trường',
+          fallbackTitle: 'Khu vực cần kiểm tra',
+          fallbackDesc: 'Cần kiểm tra trực quan theo tiêu chuẩn an toàn.',
+          fallbackAction: 'Hạn chế ra vào và báo cho người phụ trách.',
+          fallbackLevelHigh: 'NGHIÊM TRỌNG',
+          fallbackLevelMedium: 'CẢNH BÁO',
+          toastImgOpt: 'Đã tối ưu ảnh về 4:3. Sẵn sàng đánh giá.',
+          toastApiFallback: 'Lỗi API (chuyển sang cục bộ): ',
+          speakSummary: 'Đọc tóm tắt',
+          speakAllHazards: 'Đọc tất cả',
+          speakItem: 'Đọc',
+          stopSpeech: 'Dừng',
+          speechPrefix: 'Giọng đọc: ',
+          speechUnsupported: 'Trình duyệt này không hỗ trợ đọc văn bản.',
+          localizeLevel: function (level) {
+            var u = String(level || '').toUpperCase();
+            if (u === 'CRITICAL' || level === '高リスク') return 'NGHIÊM TRỌNG';
+            if (u === 'HIGH' || level === '中リスク') return 'CAO';
+            if (u === 'MEDIUM' || level === '注意') return 'CẢNH BÁO';
+            if (u === 'SAFE' || u === 'LOW' || level === '安全') return 'AN TOÀN';
+            return level;
+          },
+          speechScorePhrase: function (score, level, summary, ppe, isEmergency, emergencyMsg) {
+            var parts = [];
+            if (isEmergency && emergencyMsg) parts.push('Cảnh báo khẩn cấp. ' + emergencyMsg);
+            parts.push('Điểm rủi ro là ' + score + ' trên 100, mức ' + level + '.');
+            if (summary) parts.push(summary);
+            if (ppe && ppe.length) parts.push('Bảo hộ khuyến nghị: ' + ppe.join(', ') + '.');
+            return parts.join(' ');
+          },
+          speechHazardPhrase: function (idx, h) {
+            return 'Mục ' + idx + ', ' + h.category + ', ' + h.title + '. Mức độ ' + h.severity + '. ' +
+              (h.description ? h.description + '. ' : '') + 'Biện pháp: ' + h.action;
+          }
+        },
+        zh: {
+          label: '中文',
+          aiLangName: 'Simplified Chinese (简体中文)',
+          pageTitle: 'SafeGuard AI — 安全管理AI应用',
+          appTitle: 'SafeGuard AI',
+          langModalTitle: '选择语言',
+          langModalDesc: '请选择 SafeGuard AI 使用的语言',
+          appTag: '现场安全管理',
+          appSubtitle: '通过图像或摄像头即时识别隐患并提供对策',
+          apiReady: '本地/备用模式就绪',
+          apiActive: 'Gemini API 已启用',
+          apiEnginePrefix: 'Gemini API',
+          apiKeyLabel: 'Gemini API 密钥',
+          install: '安装应用',
+          apiSettings: 'API设置',
+          print: '打印',
+          emergencyLabel: '紧急警报 — 检测到重大风险',
+          emergencyDefault: '请立即停止作业并撤离危险区域。',
+          scorePillPrefix: '评分 ',
+          tabCamera: '拍照检测',
+          tabUpload: '上传图片',
+          tabSamples: '示例现场',
+          analyzeBtn: '执行AI安全判定',
+          startCamera: '启动相机',
+          captureBtn: '拍照并判定',
+          switchCamera: '切换镜头',
+          stopCamera: '停止',
+          zoom: '缩放',
+          reset: '重置',
+          back: '返回',
+          ratioLand: '比例: 4:3 (横屏)',
+          ratioPort: '比例: 4:3 (竖屏)',
+          camIdle: '相机未启动（固定4:3）。需要 HTTPS 或 localhost 环境。',
+          camStarting: '正在启动相机...',
+          camStopped: '相机已停止。',
+          camRear: '后置',
+          camFront: '前置',
+          camNotSupported: '当前浏览器不支持相机API。',
+          camHttpsRequired: '请通过 HTTPS 或 localhost 打开以使用相机。',
+          camErrDenied: '相机权限被拒绝，请在浏览器设置中允许。',
+          camErrNotFound: '未找到可用的摄像头设备。',
+          camErrInUse: '摄像头可能正在被其他应用或标签页使用。',
+          camErrOverconstrained: '不支持当前的摄像头参数。',
+          camErrUnknown: '发生摄像头错误。',
+          camWaitReady: '请等待摄像头准备就绪。',
+          camCaptureFail: '无法捕获视频画面。',
+          fileInvalid: '请选择图片文件（JPG / PNG / WebP）。',
+          dropTitle: '拖拽图片到此处，或点击选择',
+          dropDesc: '支持 JPG / PNG / WebP（自动优化为 4:3）',
+          s1Title: '建筑工地（高处・开口）',
+          s1Desc: '未设护栏・安全帽提醒',
+          s2Title: '工厂产线（线路・油污）',
+          s2Desc: '电线裸露・滑倒风险',
+          s3Title: '办公室/家庭（逃生・电源）',
+          s3Desc: '插排过载・堵塞出口',
+          samplePrefix: '示例: ',
+          cameraMetaPrefix: '相机 4:3',
+          historyMetaFallback: '历史图片',
+          historyImgAlt: '历史图片',
+          viewerTitle: '现场视图（4:3・点击红框联动对策）',
+          toggleBoxes: '显示边框',
+          metaUnset: '未获取',
+          emptyTitle: '获取图片以开始AI安全判定',
+          emptyDesc: '点击上方“示例现场”即可立即体验',
+          loading: 'AI正在分析危险点和对策...',
+          scoreTitle: '综合风险评分',
+          unjudged: '未判定',
+          enginePrefix: '引擎: ',
+          engineWait: '待机中',
+          engineLocal: '本地分析（备用）',
+          summaryDefault: '请选择或拍摄现场图片，然后点击“执行AI安全判定”。',
+          summaryAfterImage: '点击“执行AI安全判定”获取危险点与对策。',
+          ppeTitle: '建议防护用品・事前检查',
+          ppeEmpty: '判定后显示',
+          hazardListTitle: '对策指示清单',
+          countUnit: '项',
+          confirmed: '已确认',
+          hazardEmpty: '检测到的危险点和具体对策将显示在此处。',
+          actionPrefix: '对策: ',
+          historyTitle: '判定历史・报告导出',
+          historyDesc: '保存在浏览器（localStorage）中，点击可重新查看。',
+          exportJson: '导出JSON',
+          clearHistory: '清空历史',
+          historyEmpty: '暂无判定历史。',
+          disclaimerTitle: '【免责声明】',
+          disclaimerText: '本应用（SafeGuard AI）的AI判定仅作为安全管理辅助工具，不保证识别所有危险或符合全部法规。',
+          settingsTitle: 'Gemini API 设置',
+          btnDelete: '删除',
+          btnSave: '保存',
+          toastApiSaved: 'API密钥已保存。',
+          toastApiCleared: 'API密钥已删除。',
+          toastInstalled: 'SafeGuard AI 已安装。',
+          toastInstallIOS: '在 iPhone/iPad 上，请点击“分享”→“添加到主屏幕”。',
+          toastInstallHttps: '安装需要 HTTPS 或 localhost 环境。',
+          toastInstallMenu: '请打开浏览器菜单，选择“安装应用”或“添加到主屏幕”。',
+          fallbackSummary: '检测到重点确认区域，作业前请确认防护用品与隔离措施。',
+          fallbackEmergency: '请停止危险区域作业并落实安全措施。',
+          fallbackPPE: ['安全帽', '劳保鞋', '护目镜'],
+          fallbackCat: '现场安全',
+          fallbackTitle: '重点确认区域',
+          fallbackDesc: '需要依据安全标准进行目视确认。',
+          fallbackAction: '请限制人员进入并向负责人报告。',
+          fallbackLevelHigh: '高风险',
+          fallbackLevelMedium: '注意',
+          toastImgOpt: '图片已优化为 4:3，可以开始判定。',
+          toastApiFallback: 'API失败（已切换至本地）: ',
+          speakSummary: '朗读摘要',
+          speakAllHazards: '全部朗读',
+          speakItem: '朗读',
+          stopSpeech: '停止',
+          speechPrefix: '语音: ',
+          speechUnsupported: '当前浏览器不支持语音朗读。',
+          localizeLevel: function (level) {
+            var u = String(level || '').toUpperCase();
+            if (u === 'CRITICAL' || level === '高リスク') return '高风险';
+            if (u === 'HIGH' || level === '中リスク') return '中风险';
+            if (u === 'MEDIUM' || level === '注意') return '注意';
+            if (u === 'SAFE' || u === 'LOW' || level === '安全') return '安全';
+            return level;
+          },
+          speechScorePhrase: function (score, level, summary, ppe, isEmergency, emergencyMsg) {
+            var parts = [];
+            if (isEmergency && emergencyMsg) parts.push('紧急警报。' + emergencyMsg);
+            parts.push('综合风险评分为100分中的' + score + '分，等级为' + level + '。');
+            if (summary) parts.push(summary);
+            if (ppe && ppe.length) parts.push('建议防护用品：' + ppe.join('、') + '。');
+            return parts.join(' ');
+          },
+          speechHazardPhrase: function (idx, h) {
+            return '第' + idx + '项，' + h.category + '，' + h.title + '。严重程度：' + h.severity + '。' +
+              (h.description ? h.description + '。' : '') + '对策：' + h.action;
+          }
+        },
+        id: {
+          label: 'Indonesia',
+          aiLangName: 'Indonesian (Bahasa Indonesia)',
+          pageTitle: 'SafeGuard AI — Aplikasi Keselamatan AI',
+          appTitle: 'SafeGuard AI',
+          langModalTitle: 'Pilih Bahasa',
+          langModalDesc: 'Pilih bahasa yang digunakan di SafeGuard AI',
+          appTag: 'Keselamatan Kerja',
+          appSubtitle: 'Deteksi bahaya secara instan dari kamera atau gambar',
+          apiReady: 'Lokal / Cadangan Siap',
+          apiActive: 'Gemini API Aktif',
+          apiEnginePrefix: 'Gemini API',
+          apiKeyLabel: 'Kunci API Gemini',
+          install: 'Instal',
+          apiSettings: 'Pengaturan API',
+          print: 'Cetak',
+          emergencyLabel: 'PERINGATAN DARURAT — RISIKO TINGGI',
+          emergencyDefault: 'Hentikan pekerjaan segera dan evakuasi area berbahaya.',
+          scorePillPrefix: 'SKOR ',
+          tabCamera: 'Kamera',
+          tabUpload: 'Unggah Gambar',
+          tabSamples: 'Sampel',
+          analyzeBtn: 'Jalankan Cek AI',
+          startCamera: 'Buka Kamera',
+          captureBtn: 'Foto & Cek',
+          switchCamera: 'Ganti Kam',
+          stopCamera: 'Stop',
+          zoom: 'Zoom',
+          reset: 'Reset',
+          back: 'Kembali',
+          ratioLand: 'Rasio: 4:3 (Lanskap)',
+          ratioPort: 'Rasio: 4:3 (Potret)',
+          camIdle: 'Kamera mati (4:3 tetap). Memerlukan HTTPS atau localhost.',
+          camStarting: 'Membuka kamera...',
+          camStopped: 'Kamera dihentikan.',
+          camRear: 'BELAKANG',
+          camFront: 'DEPAN',
+          camNotSupported: 'Browser ini tidak mendukung API kamera.',
+          camHttpsRequired: 'Buka melalui HTTPS atau localhost untuk menggunakan kamera.',
+          camErrDenied: 'Izin kamera ditolak. Izinkan di pengaturan browser.',
+          camErrNotFound: 'Tidak ada perangkat kamera yang ditemukan.',
+          camErrInUse: 'Kamera mungkin sedang digunakan aplikasi atau tab lain.',
+          camErrOverconstrained: 'Pengaturan kamera tidak didukung.',
+          camErrUnknown: 'Terjadi kesalahan kamera.',
+          camWaitReady: 'Tunggu hingga kamera siap.',
+          camCaptureFail: 'Gagal mengambil gambar dari kamera.',
+          fileInvalid: 'Pilih file gambar (JPG / PNG / WebP).',
+          dropTitle: 'Seret & lepas gambar di sini, atau klik untuk memilih',
+          dropDesc: 'JPG / PNG / WebP (otomatis 4:3)',
+          s1Title: 'Konstruksi (Ketinggian)',
+          s1Desc: 'Tanpa pagar / peringatan helm',
+          s2Title: 'Pabrik (Kabel / Oli)',
+          s2Desc: 'Kabel terbuka / risiko terpeleset',
+          s3Title: 'Kantor / Rumah (Darurat)',
+          s3Desc: 'Stopkontak penuh / pintu terhalang',
+          samplePrefix: 'Sampel: ',
+          cameraMetaPrefix: 'Kamera 4:3',
+          historyMetaFallback: 'Gambar Riwayat',
+          historyImgAlt: 'Gambar riwayat',
+          viewerTitle: 'Penampil Lokasi (4:3 — Klik kotak untuk tindakan)',
+          toggleBoxes: 'Tampilkan Kotak',
+          metaUnset: 'Belum ada',
+          emptyTitle: 'Ambil atau pilih gambar untuk mulai',
+          emptyDesc: 'Klik "Sampel" di atas untuk mencoba langsung',
+          loading: 'AI sedang menganalisis bahaya...',
+          scoreTitle: 'Skor Risiko Total',
+          unjudged: 'Belum dicek',
+          enginePrefix: 'Mesin: ',
+          engineWait: 'Siaga',
+          engineLocal: 'Analisis Lokal (Cadangan)',
+          summaryDefault: 'Pilih atau foto lokasi lalu tekan "Jalankan Cek AI".',
+          summaryAfterImage: 'Tekan "Jalankan Cek AI" untuk melihat hasil.',
+          ppeTitle: 'APD yang Disarankan',
+          ppeEmpty: 'Tampil setelah analisis',
+          hazardListTitle: 'Daftar Tindakan',
+          countUnit: ' item',
+          confirmed: 'Dicek',
+          hazardEmpty: 'Bahaya yang terdeteksi dan tindakannya akan tampil di sini.',
+          actionPrefix: 'Tindakan: ',
+          historyTitle: 'Riwayat & Ekspor',
+          historyDesc: 'Tersimpan di browser (localStorage). Klik untuk melihat lagi.',
+          exportJson: 'Ekspor JSON',
+          clearHistory: 'Hapus Riwayat',
+          historyEmpty: 'Belum ada riwayat analisis.',
+          disclaimerTitle: '[Penafian] ',
+          disclaimerText: 'Hasil AI pada SafeGuard AI hanya sebagai alat bantu dan tidak menjamin deteksi semua bahaya atau kepatuhan hukum.',
+          settingsTitle: 'Pengaturan Gemini API',
+          btnDelete: 'Hapus',
+          btnSave: 'Simpan',
+          toastApiSaved: 'Kunci API berhasil disimpan.',
+          toastApiCleared: 'Kunci API telah dihapus.',
+          toastInstalled: 'SafeGuard AI berhasil diinstal.',
+          toastInstallIOS: 'Di iPhone/iPad: ketuk Bagikan lalu Tambah ke Layar Utama.',
+          toastInstallHttps: 'HTTPS atau localhost diperlukan untuk instalasi.',
+          toastInstallMenu: 'Buka menu browser lalu pilih Instal aplikasi / Tambah ke Layar Utama.',
+          fallbackSummary: 'Area pemeriksaan utama terdeteksi. Periksa APD sebelum bekerja.',
+          fallbackEmergency: 'Hentikan pekerjaan di area berbahaya dan terapkan pengamanan.',
+          fallbackPPE: ['Helm Proyek', 'Sepatu Safety', 'Kacamata Safety'],
+          fallbackCat: 'Keselamatan',
+          fallbackTitle: 'Area Pemeriksaan Utama',
+          fallbackDesc: 'Diperlukan pemeriksaan visual sesuai standar keselamatan.',
+          fallbackAction: 'Batasi akses dan laporkan kepada pengawas.',
+          fallbackLevelHigh: 'CRITICAL',
+          fallbackLevelMedium: 'MEDIUM',
+          toastImgOpt: 'Gambar dioptimalkan ke 4:3. Siap dianalisis.',
+          toastApiFallback: 'API gagal (beralih ke lokal): ',
+          speakSummary: 'Baca Ringkasan',
+          speakAllHazards: 'Baca Semua',
+          speakItem: 'Baca',
+          stopSpeech: 'Berhenti',
+          speechPrefix: 'Suara: ',
+          speechUnsupported: 'Browser ini tidak mendukung pembacaan suara.',
+          localizeLevel: function (level) {
+            var u = String(level || '').toUpperCase();
+            if (u === 'CRITICAL' || level === '高リスク') return 'KRITIS';
+            if (u === 'HIGH' || level === '中リスク') return 'TINGGI';
+            if (u === 'MEDIUM' || level === '注意') return 'SEDANG';
+            if (u === 'SAFE' || u === 'LOW' || level === '安全') return 'AMAN';
+            return level;
+          },
+          speechScorePhrase: function (score, level, summary, ppe, isEmergency, emergencyMsg) {
+            var parts = [];
+            if (isEmergency && emergencyMsg) parts.push('Peringatan darurat. ' + emergencyMsg);
+            parts.push('Skor risiko adalah ' + score + ' dari 100, tingkat ' + level + '.');
+            if (summary) parts.push(summary);
+            if (ppe && ppe.length) parts.push('APD yang disarankan: ' + ppe.join(', ') + '.');
+            return parts.join(' ');
+          },
+          speechHazardPhrase: function (idx, h) {
+            return 'Item ' + idx + ', ' + h.category + ', ' + h.title + '. Tingkat ' + h.severity + '. ' +
+              (h.description ? h.description + '. ' : '') + 'Tindakan: ' + h.action;
+          }
+        }
+      };
+
+      var TARGET_RATIO = 4 / 3;
+      var OUTPUT_WIDTH = 1600;
+      var OUTPUT_HEIGHT = 1200;
+
+      var state = {
+        lang: 'ja',
+        currentImageDataUrl: null,
+        currentMimeType: 'image/jpeg',
+        currentSampleKey: null,
+        currentResult: null,
+        activeHazardId: null,
+        confirmedIds: new Set(),
+        cameraStream: null,
+        facingMode: 'environment',
+        detectedOrientation: 'landscape',
+        zoom: 1,
+        zoomMin: 1,
+        zoomMax: 5,
+        zoomStep: 0.05,
+        hwZoomMin: 1,
+        hwZoomMax: 1,
+        hardwareZoomSupported: false,
+        isCameraReady: false,
+        isStartingCamera: false,
+        resolvedModel: null,
+        history: [],
+        isSpeaking: false
+      };
+
+      function t() { return I18N[state.lang] || I18N.ja; }
+      var deferredInstallPrompt = null;
+      var orientationDebounceTimer = null;
+
+      function $(id) { return document.getElementById(id); }
+      var els = {
+        langModal: $('langModal'),
+        langModalTitle: $('langModalTitle'),
+        langModalDesc: $('langModalDesc'),
+        openLangModalBtn: $('openLangModalBtn'),
+        currentLangLabel: $('currentLangLabel'),
+        appTitleText: $('appTitleText'),
+        appTagBadge: $('appTagBadge'),
+        appSubtitle: $('appSubtitle'),
+        installAppText: $('installAppText'),
+        apiSettingsText: $('apiSettingsText'),
+        apiKeyLabel: $('apiKeyLabel'),
+        printText: $('printText'),
+        emergencyLabel: $('emergencyLabel'),
+        analyzeBtnText: $('analyzeBtnText'),
+        overlayZoomTitle: $('overlayZoomTitle'),
+        zoomTitle: $('zoomTitle'),
+        dropZoneTitle: $('dropZoneTitle'),
+        dropZoneDesc: $('dropZoneDesc'),
+        sample1Title: $('sample1Title'),
+        sample1Desc: $('sample1Desc'),
+        sample2Title: $('sample2Title'),
+        sample2Desc: $('sample2Desc'),
+        sample3Title: $('sample3Title'),
+        sample3Desc: $('sample3Desc'),
+        viewerTitle: $('viewerTitle'),
+        toggleBoxesLabel: $('toggleBoxesLabel'),
+        emptyStateTitle: $('emptyStateTitle'),
+        emptyStateDesc: $('emptyStateDesc'),
+        loadingText: $('loadingText'),
+        scoreTitle: $('scoreTitle'),
+        ppeTitle: $('ppeTitle'),
+        hazardListTitle: $('hazardListTitle'),
+        historyTitle: $('historyTitle'),
+        historyDesc: $('historyDesc'),
+        disclaimerFooter: $('disclaimerFooter'),
+        settingsTitle: $('settingsTitle'),
+        apiStatusBadge: $('apiStatusBadge'),
+        installAppBtn: $('installAppBtn'),
+        openSettingsBtn: $('openSettingsBtn'),
+        closeSettingsBtn: $('closeSettingsBtn'),
+        settingsModal: $('settingsModal'),
+        apiKeyInput: $('apiKeyInput'),
+        saveApiKeyBtn: $('saveApiKeyBtn'),
+        clearApiKeyBtn: $('clearApiKeyBtn'),
+        printReportBtn: $('printReportBtn'),
+        toastBanner: $('toastBanner'),
+        toastMessage: $('toastMessage'),
+        emergencyBanner: $('emergencyBanner'),
+        emergencyText: $('emergencyText'),
+        emergencyScorePill: $('emergencyScorePill'),
+        tabCamera: $('tabCamera'),
+        tabUpload: $('tabUpload'),
+        tabSamples: $('tabSamples'),
+        panelCamera: $('panelCamera'),
+        panelUpload: $('panelUpload'),
+        panelSamples: $('panelSamples'),
+        cameraOverlay: $('cameraOverlay'),
+        cameraOverlayFrame: $('cameraOverlayFrame'),
+        cameraOverlayVideo: $('cameraOverlayVideo'),
+        cameraOverlayStatus: $('cameraOverlayStatus'),
+        overlayZoomRange: $('overlayZoomRange'),
+        overlayZoomLabel: $('overlayZoomLabel'),
+        overlayResetZoomBtn: $('overlayResetZoomBtn'),
+        overlaySwitchBtn: $('overlaySwitchBtn'),
+        overlayCaptureBtn: $('overlayCaptureBtn'),
+        overlayCancelBtn: $('overlayCancelBtn'),
+        startCameraBtn: $('startCameraBtn'),
+        captureBtn: $('captureBtn'),
+        switchCameraBtn: $('switchCameraBtn'),
+        orientationAutoBadge: $('orientationAutoBadge'),
+        stopCameraBtn: $('stopCameraBtn'),
+        zoomRange: $('zoomRange'),
+        zoomValueLabel: $('zoomValueLabel'),
+        resetZoomBtn: $('resetZoomBtn'),
+        cameraStatus: $('cameraStatus'),
+        viewerContainer: $('viewerContainer'),
+        fileInput: $('fileInput'),
+        analyzeBtn: $('analyzeBtn'),
+        toggleBoxes: $('toggleBoxes'),
+        imageMeta: $('imageMeta'),
+        videoEl: $('videoEl'),
+        previewImg: $('previewImg'),
+        boxesOverlay: $('boxesOverlay'),
+        emptyState: $('emptyState'),
+        loadingOverlay: $('loadingOverlay'),
+        scoreValue: $('scoreValue'),
+        riskLevelBadge: $('riskLevelBadge'),
+        analysisEngineLabel: $('analysisEngineLabel'),
+        scoreBar: $('scoreBar'),
+        summaryText: $('summaryText'),
+        speakSummaryBtn: $('speakSummaryBtn'),
+        speakSummaryText: $('speakSummaryText'),
+        stopSpeechBtn: $('stopSpeechBtn'),
+        stopSpeechText: $('stopSpeechText'),
+        speechLangHint: $('speechLangHint'),
+        speakAllHazardsBtn: $('speakAllHazardsBtn'),
+        speakAllHazardsText: $('speakAllHazardsText'),
+        ppeList: $('ppeList'),
+        hazardCountBadge: $('hazardCountBadge'),
+        confirmedProgress: $('confirmedProgress'),
+        hazardList: $('hazardList'),
+        historyGrid: $('historyGrid'),
+        exportJsonBtn: $('exportJsonBtn'),
+        clearHistoryBtn: $('clearHistoryBtn'),
+        workCanvas: $('workCanvas')
+      };
+
+      /* ===== 音声読み上げ（Web Speech API・選択言語完全連動） ===== */
+      function isSpeechSupported() {
+        return typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined';
+      }
+
+      function pickVoiceForLang(bcp47) {
+        if (!isSpeechSupported()) return null;
+        var voices = window.speechSynthesis.getVoices() || [];
+        if (!voices.length) return null;
+        var lower = bcp47.toLowerCase();
+        var prefix = lower.split('-')[0];
+        return (
+          voices.find(function (v) { return v.lang && v.lang.toLowerCase() === lower; }) ||
+          voices.find(function (v) { return v.lang && v.lang.toLowerCase().indexOf(prefix) === 0; }) ||
+          null
+        );
+      }
+
+      function updateSpeechButtons() {
+        var hasResult = !!state.currentResult;
+        var hasHazards = !!(hasResult && state.currentResult.hazards && state.currentResult.hazards.length);
+        els.speakSummaryBtn.disabled = !hasResult;
+        els.speakAllHazardsBtn.disabled = !hasHazards;
+        els.stopSpeechBtn.disabled = !state.isSpeaking;
+        els.speechLangHint.textContent = t().speechPrefix + (TTS_LANG_MAP[state.lang] || 'ja-JP');
+      }
+
+      function stopSpeech() {
+        if (isSpeechSupported()) {
+          try { window.speechSynthesis.cancel(); } catch (_) {}
+        }
+        state.isSpeaking = false;
+        updateSpeechButtons();
+      }
+
+      function speakQueue(texts) {
+        var d = t();
+        if (!isSpeechSupported()) {
+          showToast(d.speechUnsupported, true);
+          return;
+        }
+        var items = (texts || []).map(function (s) { return String(s || '').trim(); }).filter(Boolean);
+        if (!items.length) return;
+
+        stopSpeech();
+        var langTag = TTS_LANG_MAP[state.lang] || 'ja-JP';
+        var voice = pickVoiceForLang(langTag);
+
+        state.isSpeaking = true;
+        updateSpeechButtons();
+
+        items.forEach(function (text, idx) {
+          var utter = new SpeechSynthesisUtterance(text);
+          utter.lang = langTag;
+          if (voice) utter.voice = voice;
+          utter.rate = 1.0;
+          utter.pitch = 1.0;
+
+          if (idx === items.length - 1) {
+            utter.onend = function () { state.isSpeaking = false; updateSpeechButtons(); };
+          }
+          utter.onerror = function () { state.isSpeaking = false; updateSpeechButtons(); };
+          window.speechSynthesis.speak(utter);
+        });
+      }
+
+      function isEmergencyResult(r) {
+        if (!r) return false;
+        var lvl = String(r.riskLevel || '').toUpperCase();
+        return !!(r.riskScore >= 80 || lvl === '高リスク' || lvl === 'CRITICAL' || lvl === 'HIGH RISK' || lvl === 'NGHIÊM TRỌNG' || lvl === '高风险' || lvl === 'KRITIS');
+      }
+
+      var translationCache = {};
+      var activeTranslationToken = 0;
+
+      function getResultCacheKey(r, targetLang) {
+        var baseId = (r && r.id) ? r.id : '';
+        var sig = [
+          baseId,
+          r && r.riskScore,
+          r && r.summary,
+          r && r.emergencyMessage,
+          JSON.stringify((r && r.recommendedPPE) || []),
+          JSON.stringify(((r && r.hazards) || []).map(function (h) {
+            return [h.id, h.category, h.title, h.description, h.severity, h.action];
+          }))
+        ].join('|');
+        return targetLang + '::' + sig;
+      }
+
+      function translateResultWithGemini(r, targetLang, apiKey) {
+        var targetInfo = I18N[targetLang] || I18N.ja;
+        var cacheKey = getResultCacheKey(r, targetLang);
+        if (translationCache[cacheKey]) {
+          return Promise.resolve(translationCache[cacheKey]);
+        }
+        if (!apiKey) {
+          return Promise.resolve(null);
+        }
+
+        var payload = {
+          riskLevel: r.riskLevel,
+          summary: r.summary,
+          emergencyMessage: r.emergencyMessage,
+          recommendedPPE: Array.isArray(r.recommendedPPE) ? r.recommendedPPE : [],
+          hazards: (r.hazards || []).map(function (h) {
+            return {
+              id: h.id,
+              category: h.category,
+              title: h.title,
+              description: h.description,
+              severity: h.severity,
+              action: h.action
+            };
+          })
+        };
+
+        var promptText = [
+          'Translate all text values in the following JSON safety report strictly into ' + targetInfo.aiLangName + '.',
+          'Keep "id" unchanged. Keep JSON structure identical and respond ONLY with valid JSON.',
+          'For "riskLevel" and "severity", use natural level labels in ' + targetInfo.aiLangName + ' (equivalent to CRITICAL/High Risk, HIGH/Medium Risk, MEDIUM/Caution, SAFE).',
+          JSON.stringify(payload)
+        ].join('\n');
+
+        return resolveGeminiModels(apiKey).then(function (candidates) {
+          if (state.resolvedModel) {
+            var idx = candidates.indexOf(state.resolvedModel);
+            if (idx !== -1) candidates.splice(idx, 1);
+            candidates.unshift(state.resolvedModel);
+          }
+          var body = {
+            contents: [{ role: 'user', parts: [{ text: promptText }] }],
+            generationConfig: { responseMimeType: 'application/json', temperature: 0.1 }
+          };
+          var i = 0;
+          function tryNext() {
+            if (i >= candidates.length) return Promise.resolve(null);
+            var model = candidates[i++];
+            var endpoint = GEMINI_API_BASE + '/models/' + encodeURIComponent(model) + ':generateContent';
+            return fetch(endpoint, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+              body: JSON.stringify(body)
+            }).then(function (res) {
+              if (!res.ok) {
+                if (res.status === 404 || res.status === 405 || res.status === 429 || res.status === 503) {
+                  return tryNext();
+                }
+                return null;
+              }
+              return res.json().then(function (json) {
+                var rawText = extractResponseText(json);
+                if (!rawText) return null;
+                var parsed = parseJsonLoose(rawText);
+                state.resolvedModel = model;
+                var hazardMap = {};
+                (parsed.hazards || []).forEach(function (th, idx) {
+                  if (th && th.id) hazardMap[th.id] = th;
+                  hazardMap['__idx_' + idx] = th;
+                });
+                var mergedHazards = (r.hazards || []).map(function (orig, idx) {
+                  var th = hazardMap[orig.id] || hazardMap['__idx_' + idx] || {};
+                  return Object.assign({}, orig, {
+                    category: th.category || orig.category,
+                    title: th.title || orig.title,
+                    description: th.description || orig.description,
+                    severity: targetInfo.localizeLevel(th.severity || orig.severity),
+                    action: th.action || orig.action
+                  });
+                });
+                var translated = Object.assign({}, r, {
+                  lang: targetLang,
+                  riskLevel: targetInfo.localizeLevel(parsed.riskLevel || r.riskLevel),
+                  summary: parsed.summary || r.summary,
+                  emergencyMessage: parsed.emergencyMessage || r.emergencyMessage,
+                  recommendedPPE: Array.isArray(parsed.recommendedPPE) && parsed.recommendedPPE.length ? parsed.recommendedPPE : r.recommendedPPE,
+                  hazards: mergedHazards
+                });
+                translationCache[cacheKey] = translated;
+                return translated;
+              });
+            }).catch(function () {
+              return tryNext();
+            });
+          }
+          return tryNext();
+        });
+      }
+
+      function ensureCurrentResultTranslated(autoSpeakAfter) {
+        var r = state.currentResult;
+        if (!r) return Promise.resolve(null);
+        var targetLang = state.lang;
+        if (r.lang === targetLang) {
+          return Promise.resolve(r);
+        }
+        var cacheKey = getResultCacheKey(r, targetLang);
+        if (translationCache[cacheKey]) {
+          state.currentResult = translationCache[cacheKey];
+          renderAnalysisResult(state.currentResult);
+          return Promise.resolve(state.currentResult);
+        }
+
+        var apiKey = getApiKey();
+        if (!apiKey) {
+          var fallbackLocalized = getLocalizedResult(r);
+          fallbackLocalized.lang = targetLang;
+          state.currentResult = fallbackLocalized;
+          renderAnalysisResult(state.currentResult);
+          return Promise.resolve(state.currentResult);
+        }
+
+        var token = ++activeTranslationToken;
+        els.loadingText.textContent = t().loading;
+        els.loadingOverlay.classList.remove('hidden');
+
+        return translateResultWithGemini(r, targetLang, apiKey).then(function (translated) {
+          if (token !== activeTranslationToken) return null;
+          if (translated) {
+            state.currentResult = translated;
+            if (state.history && state.history.length) {
+              state.history = state.history.map(function (h) {
+                return h.id === translated.id ? Object.assign({}, h, {
+                  lang: translated.lang,
+                  riskLevel: translated.riskLevel,
+                  summary: translated.summary,
+                  emergencyMessage: translated.emergencyMessage,
+                  recommendedPPE: translated.recommendedPPE,
+                  hazards: translated.hazards
+                }) : h;
+              });
+              try { localStorage.setItem(STORAGE_KEYS.HISTORY, JSON.stringify(state.history)); } catch (e) {}
+              renderHistory();
+            }
+          } else {
+            var loc = getLocalizedResult(r);
+            loc.lang = targetLang;
+            state.currentResult = loc;
+          }
+          renderAnalysisResult(state.currentResult);
+          return state.currentResult;
+        }).finally(function () {
+          if (token === activeTranslationToken) {
+            els.loadingOverlay.classList.add('hidden');
+          }
+        });
+      }
+
+      function getLocalizedResult(r) {
+        var d = t();
+        var localizedLevel = d.localizeLevel(r.riskLevel);
+        var localizedHazards = (r.hazards || []).map(function (h) {
+          return Object.assign({}, h, {
+            severity: d.localizeLevel(h.severity)
+          });
+        });
+        return Object.assign({}, r, {
+          riskLevel: localizedLevel,
+          hazards: localizedHazards
+        });
+      }
+
+      function speakSummary() {
+        if (!state.currentResult) return;
+        ensureCurrentResultTranslated(true).then(function (resolved) {
+          var r = getLocalizedResult(resolved || state.currentResult);
+          var d = t();
+          speakQueue([d.speechScorePhrase(r.riskScore, r.riskLevel, r.summary, r.recommendedPPE, isEmergencyResult(r), r.emergencyMessage)]);
+        });
+      }
+
+      function speakAllHazards() {
+        if (!state.currentResult) return;
+        ensureCurrentResultTranslated(true).then(function (resolved) {
+          var r = getLocalizedResult(resolved || state.currentResult);
+          var d = t();
+          var queue = [d.speechScorePhrase(r.riskScore, r.riskLevel, r.summary, r.recommendedPPE, isEmergencyResult(r), r.emergencyMessage)];
+          (r.hazards || []).forEach(function (h, i) {
+            queue.push(d.speechHazardPhrase(i + 1, h));
+          });
+          speakQueue(queue);
+        });
+      }
+
+      function speakHazardById(id) {
+        if (!state.currentResult || !state.currentResult.hazards) return;
+        ensureCurrentResultTranslated(true).then(function (resolved) {
+          var r = getLocalizedResult(resolved || state.currentResult);
+          var d = t();
+          var idx = r.hazards.findIndex(function (h) { return h.id === id; });
+          if (idx === -1) return;
+          speakQueue([d.speechHazardPhrase(idx + 1, r.hazards[idx])]);
+        });
+      }
+
+      function applyLanguage(langCode, save) {
+        stopSpeech();
+        if (!I18N[langCode]) langCode = 'ja';
+        state.lang = langCode;
+        if (save !== false) {
+          try { localStorage.setItem(STORAGE_KEYS.LANG, langCode); } catch (e) {}
+        }
+        var d = t();
+        document.documentElement.lang = langCode;
+        document.title = d.pageTitle;
+
+        els.appTitleText.textContent = d.appTitle;
+        els.langModalTitle.textContent = d.langModalTitle;
+        els.langModalDesc.textContent = d.langModalDesc;
+        els.currentLangLabel.textContent = d.label;
+        els.appTagBadge.textContent = d.appTag;
+        els.appSubtitle.textContent = d.appSubtitle;
+        els.installAppText.textContent = d.install;
+        els.apiSettingsText.textContent = d.apiSettings;
+        els.apiKeyLabel.textContent = d.apiKeyLabel;
+        els.printText.textContent = d.print;
+        els.emergencyLabel.textContent = d.emergencyLabel;
+        els.tabCamera.textContent = d.tabCamera;
+        els.tabUpload.textContent = d.tabUpload;
+        els.tabSamples.textContent = d.tabSamples;
+        els.analyzeBtnText.textContent = d.analyzeBtn;
+        els.startCameraBtn.textContent = d.startCamera;
+        els.captureBtn.textContent = d.captureBtn;
+        els.overlayCaptureBtn.textContent = d.captureBtn;
+        els.switchCameraBtn.textContent = d.switchCamera;
+        els.overlaySwitchBtn.textContent = d.switchCamera;
+        els.stopCameraBtn.textContent = d.stopCamera;
+        els.overlayCancelBtn.textContent = d.back;
+        els.zoomTitle.textContent = d.zoom;
+        els.overlayZoomTitle.textContent = d.zoom;
+        els.resetZoomBtn.textContent = d.reset;
+        els.overlayResetZoomBtn.textContent = d.reset;
+        els.dropZoneTitle.textContent = d.dropTitle;
+        els.dropZoneDesc.textContent = d.dropDesc;
+        els.sample1Title.textContent = d.s1Title;
+        els.sample1Desc.textContent = d.s1Desc;
+        els.sample2Title.textContent = d.s2Title;
+        els.sample2Desc.textContent = d.s2Desc;
+        els.sample3Title.textContent = d.s3Title;
+        els.sample3Desc.textContent = d.s3Desc;
+        els.viewerTitle.textContent = d.viewerTitle;
+        els.toggleBoxesLabel.textContent = d.toggleBoxes;
+        els.emptyStateTitle.textContent = d.emptyTitle;
+        els.emptyStateDesc.textContent = d.emptyDesc;
+        els.loadingText.textContent = d.loading;
+        els.scoreTitle.textContent = d.scoreTitle;
+        els.ppeTitle.textContent = d.ppeTitle;
+        els.hazardListTitle.textContent = d.hazardListTitle;
+        els.historyTitle.textContent = d.historyTitle;
+        els.historyDesc.textContent = d.historyDesc;
+        els.exportJsonBtn.textContent = d.exportJson;
+        els.clearHistoryBtn.textContent = d.clearHistory;
+        els.settingsTitle.textContent = d.settingsTitle;
+        els.clearApiKeyBtn.textContent = d.btnDelete;
+        els.saveApiKeyBtn.textContent = d.btnSave;
+        els.speakSummaryText.textContent = d.speakSummary;
+        els.stopSpeechText.textContent = d.stopSpeech;
+        els.speakAllHazardsText.textContent = d.speakAllHazards;
+        els.disclaimerFooter.innerHTML = '<strong class="font-black text-amber-300">' + escapeHtml(d.disclaimerTitle) + '</strong> ' + escapeHtml(d.disclaimerText);
+
+        if (!state.cameraStream) els.cameraStatus.textContent = d.camIdle;
+        if (!state.currentImageDataUrl) els.imageMeta.textContent = d.metaUnset;
+
+        updateApiBadge();
+        updateSpeechButtons();
+        syncViewerOrientation();
+        if (state.currentResult) {
+          renderAnalysisResult(state.currentResult);
+          if (state.currentResult.lang && state.currentResult.lang !== state.lang) {
+            ensureCurrentResultTranslated(false);
+          }
+        } else resetReportUI();
+        renderHistory();
+      }
+
+      function showToast(msg, isError) {
+        els.toastMessage.textContent = msg;
+        els.toastBanner.className = 'fixed bottom-5 right-5 z-50 max-w-md px-4 py-3 rounded-xl border text-white shadow-2xl flex items-start gap-3 no-print ' +
+          (isError ? 'bg-red-950 border-red-500' : 'bg-slate-900 border-amber-400/60');
+        els.toastBanner.classList.remove('hidden');
+        clearTimeout(showToast._timer);
+        showToast._timer = setTimeout(function () { els.toastBanner.classList.add('hidden'); }, 5000);
+      }
+
+      function getApiKey() {
+        try { return (localStorage.getItem(STORAGE_KEYS.API_KEY) || '').trim(); } catch (e) { return ''; }
+      }
+
+      function updateApiBadge() {
+        var key = getApiKey();
+        var d = t();
+        els.apiStatusBadge.innerHTML = key
+          ? '<span class="w-2 h-2 rounded-full bg-sky-400"></span><span>' + escapeHtml(d.apiActive) + '</span>'
+          : '<span class="w-2 h-2 rounded-full bg-emerald-400"></span><span>' + escapeHtml(d.apiReady) + '</span>';
+      }
+
+      function riskStyle(level) {
+        var u = String(level || '').toUpperCase();
+        if (u === '高リスク' || u === 'CRITICAL' || u === 'HIGH RISK' || u === 'NGHIÊM TRỌNG' || u === '高风险' || u === 'KRITIS') {
+          return { badge: 'bg-red-600 text-white border-red-400', boxBorder: 'border-red-500', boxBg: 'bg-red-500/15', badgeBg: 'bg-red-600', bar: 'bg-red-500' };
+        }
+        if (u === '中リスク' || u === 'HIGH' || u === 'MEDIUM RISK' || u === 'CAO' || u === '中风险' || u === 'TINGGI') {
+          return { badge: 'bg-orange-500 text-slate-950 border-orange-300', boxBorder: 'border-orange-400', boxBg: 'bg-orange-500/15', badgeBg: 'bg-orange-500', bar: 'bg-orange-500' };
+        }
+        if (u === '注意' || u === 'MEDIUM' || u === 'CAUTION' || u === 'CẢNH BÁO' || u === 'SEDANG') {
+          return { badge: 'bg-yellow-400 text-slate-950 border-yellow-200', boxBorder: 'border-yellow-400', boxBg: 'bg-yellow-400/15', badgeBg: 'bg-yellow-500', bar: 'bg-yellow-400' };
+        }
+        return { badge: 'bg-emerald-500 text-slate-950 border-emerald-300', boxBorder: 'border-emerald-400', boxBg: 'bg-emerald-500/15', badgeBg: 'bg-emerald-600', bar: 'bg-emerald-500' };
+      }
+
+      function drawSampleScene(canvas, type) {
+        var ctx = canvas.getContext('2d');
+        var w = canvas.width, h = canvas.height;
+        ctx.clearRect(0, 0, w, h);
+        if (type === 'construction') {
+          ctx.fillStyle = '#1e293b'; ctx.fillRect(0, 0, w, h * 0.65);
+          ctx.fillStyle = '#475569'; ctx.fillRect(0, h * 0.65, w, h * 0.35);
+          ctx.fillStyle = '#090d16'; ctx.fillRect(w * 0.56, h * 0.65, w * 0.28, h * 0.35);
+          ctx.fillStyle = '#f59e0b'; ctx.fillRect(w * 0.24, h * 0.48, w * 0.09, h * 0.24);
+        } else if (type === 'factory') {
+          ctx.fillStyle = '#1e293b'; ctx.fillRect(0, 0, w, h);
+          ctx.fillStyle = '#475569'; ctx.fillRect(w * 0.08, h * 0.22, w * 0.34, h * 0.5);
+          ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 5;
+          ctx.beginPath(); ctx.moveTo(w * 0.42, h * 0.48); ctx.lineTo(w * 0.82, h * 0.84); ctx.stroke();
+        } else {
+          ctx.fillStyle = '#1e293b'; ctx.fillRect(0, 0, w, h);
+          ctx.fillStyle = '#92400e'; ctx.fillRect(w * 0.1, h * 0.52, w * 0.42, h * 0.08);
+          ctx.fillStyle = '#22c55e'; ctx.fillRect(w * 0.72, h * 0.18, w * 0.2, h * 0.6);
+        }
+      }
+
+      function initSampleThumbnails() {
+        [['thumbConstruction', 'construction'], ['thumbFactory', 'factory'], ['thumbOffice', 'office']].forEach(function (pair) {
+          var c = $(pair[0]);
+          if (c) drawSampleScene(c, pair[1]);
+        });
+      }
+
+      function resetReportUI() {
+        var d = t();
+        els.emergencyBanner.classList.add('hidden');
+        els.scoreValue.textContent = '--';
+        els.riskLevelBadge.textContent = d.unjudged;
+        els.riskLevelBadge.className = 'inline-block px-3.5 py-1.5 rounded-xl text-sm font-black bg-slate-800 text-slate-300 border border-slate-700';
+        els.analysisEngineLabel.textContent = d.enginePrefix + d.engineWait;
+        els.scoreBar.style.width = '0%';
+        els.summaryText.textContent = state.currentImageDataUrl ? d.summaryAfterImage : d.summaryDefault;
+        els.ppeList.innerHTML = '<span class="px-2.5 py-1 rounded-lg text-xs bg-slate-950 border border-slate-800 text-slate-400">' + escapeHtml(d.ppeEmpty) + '</span>';
+        els.hazardCountBadge.textContent = '0' + d.countUnit;
+        els.confirmedProgress.textContent = d.confirmed + ' 0/0';
+        els.hazardList.innerHTML = '<div class="rounded-xl border border-dashed border-slate-800 p-6 text-center text-xs text-slate-500">' + escapeHtml(d.hazardEmpty) + '</div>';
+        els.exportJsonBtn.disabled = true;
+        updateSpeechButtons();
+      }
+
+      function detectOrientation() {
+        if (window.matchMedia && window.matchMedia('(orientation: portrait)').matches) return 'portrait';
+        if (window.matchMedia && window.matchMedia('(orientation: landscape)').matches) return 'landscape';
+        if (screen.orientation && typeof screen.orientation.type === 'string') {
+          return screen.orientation.type.indexOf('portrait') === 0 ? 'portrait' : 'landscape';
+        }
+        return window.innerHeight >= window.innerWidth ? 'portrait' : 'landscape';
+      }
+
+      function applyRatioClass(el) {
+        if (!el) return;
+        el.classList.remove('ratio-4x3-land', 'ratio-4x3-port');
+        el.classList.add('ratio-4x3');
+      }
+
+      function syncViewerOrientation() {
+        state.detectedOrientation = detectOrientation();
+        applyRatioClass(els.viewerContainer);
+        applyRatioClass(els.cameraOverlayFrame);
+        if (els.orientationAutoBadge) {
+          var d = t();
+          els.orientationAutoBadge.textContent = state.detectedOrientation === 'landscape' ? d.ratioLand : d.ratioPort;
+        }
+        if (state.currentResult && state.currentResult.hazards) renderBoxes(getLocalizedResult(state.currentResult).hazards);
+      }
+
+      function scheduleOrientationSync() {
+        clearTimeout(orientationDebounceTimer);
+        orientationDebounceTimer = setTimeout(syncViewerOrientation, 200);
+      }
+
+      function setImageSource(dataUrl, metaText, sampleKey) {
+        stopSpeech();
+        stopCamera(false);
+        state.detectedOrientation = detectOrientation();
+        applyRatioClass(els.viewerContainer);
+        state.currentImageDataUrl = dataUrl;
+        state.currentSampleKey = sampleKey || null;
+        state.currentResult = null;
+        state.activeHazardId = null;
+        state.confirmedIds.clear();
+        els.previewImg.src = dataUrl;
+        els.previewImg.style.transform = 'none';
+        els.previewImg.classList.remove('hidden');
+        els.videoEl.classList.add('hidden');
+        els.emptyState.classList.add('hidden');
+        els.boxesOverlay.innerHTML = '';
+        els.imageMeta.textContent = metaText;
+        els.analyzeBtn.disabled = false;
+        resetReportUI();
+      }
+
+      function initZoomCapabilities(stream) {
+        state.zoom = 1; state.zoomMin = 1; state.zoomMax = 5; state.zoomStep = 0.05;
+        state.hwZoomMin = 1; state.hwZoomMax = 1; state.hardwareZoomSupported = false;
+        var track = stream && stream.getVideoTracks && stream.getVideoTracks()[0];
+        if (track && typeof track.getCapabilities === 'function') {
+          try {
+            var caps = track.getCapabilities();
+            if (caps && caps.zoom && typeof caps.zoom.min === 'number' && typeof caps.zoom.max === 'number' && caps.zoom.max > caps.zoom.min) {
+              state.hardwareZoomSupported = true;
+              state.hwZoomMin = Number(caps.zoom.min.toFixed(2));
+              state.hwZoomMax = Number(caps.zoom.max.toFixed(2));
+              state.zoomMin = Math.min(1, state.hwZoomMin);
+            }
+          } catch (_) {}
+        }
+        [els.zoomRange, els.overlayZoomRange].forEach(function (inp) {
+          if (!inp) return;
+          inp.min = state.zoomMin; inp.max = state.zoomMax; inp.step = state.zoomStep; inp.value = state.zoom; inp.disabled = false;
+        });
+        els.resetZoomBtn.disabled = false;
+        applyZoom(state.zoom);
+      }
+
+      function resetZoomUI() {
+        state.zoom = 1; state.zoomMin = 1; state.zoomMax = 5; state.zoomStep = 0.05;
+        state.hwZoomMin = 1; state.hwZoomMax = 1; state.hardwareZoomSupported = false;
+        [els.zoomRange, els.overlayZoomRange].forEach(function (inp) {
+          if (!inp) return;
+          inp.min = 1; inp.max = 5; inp.step = 0.05; inp.value = 1; inp.disabled = true;
+        });
+        els.resetZoomBtn.disabled = true;
+        els.zoomValueLabel.textContent = '1.0x';
+        if (els.overlayZoomLabel) els.overlayZoomLabel.textContent = '1.0x';
+        els.videoEl.style.transform = 'none';
+        els.cameraOverlayVideo.style.transform = 'none';
+      }
+
+      function applyZoom(value) {
+        var num = Number(value);
+        if (isNaN(num)) num = 1;
+        num = Math.max(state.zoomMin, Math.min(state.zoomMax, num));
+        state.zoom = num;
+        if (els.zoomRange) els.zoomRange.value = num;
+        if (els.overlayZoomRange) els.overlayZoomRange.value = num;
+        var label = num.toFixed(1) + 'x';
+        els.zoomValueLabel.textContent = label;
+        if (els.overlayZoomLabel) els.overlayZoomLabel.textContent = label;
+        var track = state.cameraStream && state.cameraStream.getVideoTracks && state.cameraStream.getVideoTracks()[0];
+        var transformVal = 'none';
+        if (state.hardwareZoomSupported && track && typeof track.applyConstraints === 'function') {
+          var hwZoom = Math.min(num, state.hwZoomMax);
+          var digitalScale = num > state.hwZoomMax ? (num / state.hwZoomMax) : 1;
+          track.applyConstraints({ advanced: [{ zoom: hwZoom }] }).catch(function () {});
+          transformVal = digitalScale > 1 ? ('scale(' + digitalScale + ')') : 'none';
+        } else {
+          transformVal = num > 1 ? ('scale(' + num + ')') : 'none';
+        }
+        els.videoEl.style.transform = transformVal;
+        els.cameraOverlayVideo.style.transform = transformVal;
+      }
+
+      function describeCameraError(err) {
+        var d = t();
+        if (!window.isSecureContext) return d.camHttpsRequired;
+        switch (err && err.name) {
+          case 'NotAllowedError':
+          case 'PermissionDeniedError': return d.camErrDenied;
+          case 'NotFoundError':
+          case 'DevicesNotFoundError': return d.camErrNotFound;
+          case 'NotReadableError':
+          case 'TrackStartError': return d.camErrInUse;
+          case 'OverconstrainedError': return d.camErrOverconstrained;
+          default: return d.camErrUnknown + ' (' + ((err && err.name) || 'Unknown') + ')';
+        }
+      }
+
+      function requestStreamWithFallback(facingMode) {
+        var candidates = [
+          { video: { facingMode: { ideal: facingMode }, width: { ideal: OUTPUT_WIDTH }, height: { ideal: OUTPUT_HEIGHT }, aspectRatio: { ideal: TARGET_RATIO } }, audio: false },
+          { video: { facingMode: { ideal: facingMode }, width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false },
+          { video: { facingMode: { ideal: facingMode } }, audio: false },
+          { video: true, audio: false }
+        ];
+        var idx = 0, lastError = null;
+        function next() {
+          if (idx >= candidates.length) return Promise.reject(lastError || new Error('Camera unavailable'));
+          var c = candidates[idx++];
+          return navigator.mediaDevices.getUserMedia(c).catch(function (err) {
+            lastError = err;
+            if (err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError')) return Promise.reject(err);
+            return next();
+          });
+        }
+        return next();
+      }
+
+      function waitForVideoReady(videoEl) {
+        if (videoEl.readyState >= 2 && videoEl.videoWidth > 0) return Promise.resolve();
+        return new Promise(function (resolve, reject) {
+          var timer = setTimeout(function () { cleanup(); reject(new Error('Video metadata timeout')); }, 8000);
+          function onLoaded() { cleanup(); resolve(); }
+          function onError() { cleanup(); reject(new Error('Video load error')); }
+          function cleanup() {
+            clearTimeout(timer);
+            videoEl.removeEventListener('loadedmetadata', onLoaded);
+            videoEl.removeEventListener('error', onError);
+          }
+          videoEl.addEventListener('loadedmetadata', onLoaded, { once: true });
+          videoEl.addEventListener('error', onError, { once: true });
+        });
+      }
+
+      function startCamera() {
+        var d = t();
+        if (state.isStartingCamera) return;
+        stopSpeech();
+        state.isStartingCamera = true;
+        syncViewerOrientation();
+        if (screen.orientation && typeof screen.orientation.unlock === 'function') {
+          try {
+            var p = screen.orientation.unlock();
+            if (p && typeof p.catch === 'function') p.catch(function () {});
+          } catch (_) {}
+        }
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          state.isStartingCamera = false;
+          els.cameraStatus.textContent = d.camNotSupported;
+          showToast(d.camNotSupported, true);
+          return;
+        }
+        if (!window.isSecureContext) {
+          state.isStartingCamera = false;
+          els.cameraStatus.textContent = d.camHttpsRequired;
+          showToast(d.camHttpsRequired, true);
+          return;
+        }
+        if (state.cameraStream) {
+          state.cameraStream.getTracks().forEach(function (tr) { tr.stop(); });
+          state.cameraStream = null;
+        }
+        state.isCameraReady = false;
+        els.startCameraBtn.disabled = true;
+        els.cameraOverlay.classList.add('active');
+        els.cameraOverlay.setAttribute('aria-hidden', 'false');
+        els.cameraOverlayStatus.textContent = d.camStarting;
+        els.cameraStatus.textContent = d.camStarting;
+
+        requestStreamWithFallback(state.facingMode)
+          .then(function (stream) {
+            state.cameraStream = stream;
+            els.cameraOverlayVideo.muted = true;
+            els.cameraOverlayVideo.setAttribute('playsinline', '');
+            els.cameraOverlayVideo.srcObject = stream;
+            return waitForVideoReady(els.cameraOverlayVideo).then(function () { return els.cameraOverlayVideo.play(); });
+          })
+          .then(function () {
+            state.isCameraReady = true;
+            initZoomCapabilities(state.cameraStream);
+            els.captureBtn.disabled = false;
+            els.switchCameraBtn.disabled = false;
+            els.stopCameraBtn.disabled = false;
+            var info = (state.facingMode === 'environment' ? d.camRear : d.camFront) + ' · 4:3 · ' + els.cameraOverlayVideo.videoWidth + 'x' + els.cameraOverlayVideo.videoHeight;
+            els.cameraOverlayStatus.textContent = info;
+            els.cameraStatus.textContent = info;
+          })
+          .catch(function (err) {
+            console.error(err);
+            stopCamera(true);
+            var m = describeCameraError(err);
+            els.cameraStatus.textContent = m;
+            showToast(m, true);
+          })
+          .finally(function () {
+            state.isStartingCamera = false;
+            els.startCameraBtn.disabled = false;
+          });
+      }
+
+      function stopCamera(restoreEmpty) {
+        if (state.cameraStream) {
+          state.cameraStream.getTracks().forEach(function (tr) { tr.stop(); });
+          state.cameraStream = null;
+        }
+        state.isCameraReady = false;
+        state.isStartingCamera = false;
+        els.cameraOverlay.classList.remove('active');
+        els.cameraOverlay.setAttribute('aria-hidden', 'true');
+        resetZoomUI();
+        els.cameraOverlayVideo.pause();
+        els.cameraOverlayVideo.srcObject = null;
+        els.videoEl.pause();
+        els.videoEl.srcObject = null;
+        els.videoEl.classList.add('hidden');
+        els.captureBtn.disabled = true;
+        els.switchCameraBtn.disabled = true;
+        els.stopCameraBtn.disabled = true;
+        if (restoreEmpty && !state.currentImageDataUrl) els.emptyState.classList.remove('hidden');
+      }
+
+      function captureFromCamera() {
+        var d = t();
+        var vid = els.cameraOverlayVideo;
+        if (!state.cameraStream || !state.isCameraReady) { showToast(d.camWaitReady, true); return; }
+        var vw = vid.videoWidth, vh = vid.videoHeight;
+        if (!vw || !vh) { showToast(d.camCaptureFail, true); return; }
+
+        var digitalScale = 1;
+        if (state.hardwareZoomSupported) {
+          if (state.zoom > state.hwZoomMax) digitalScale = state.zoom / state.hwZoomMax;
+        } else if (state.zoom > 1) {
+          digitalScale = state.zoom;
+        }
+
+        var zoomW = vw / digitalScale, zoomH = vh / digitalScale;
+        var curRatio = zoomW / zoomH;
+        var cropW = zoomW, cropH = zoomH;
+        if (curRatio > TARGET_RATIO) cropW = zoomH * TARGET_RATIO;
+        else if (curRatio < TARGET_RATIO) cropH = zoomW / TARGET_RATIO;
+        var cropX = (vw - cropW) / 2, cropY = (vh - cropH) / 2;
+
+        var canvas = els.workCanvas;
+        canvas.width = OUTPUT_WIDTH;
+        canvas.height = OUTPUT_HEIGHT;
+        var ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, OUTPUT_WIDTH, OUTPUT_HEIGHT);
+        ctx.drawImage(vid, cropX, cropY, cropW, cropH, 0, 0, OUTPUT_WIDTH, OUTPUT_HEIGHT);
+
+        var zoomLabel = state.zoom > 1 ? ' ' + state.zoom.toFixed(1) + 'x' : '';
+        setImageSource(
+          canvas.toDataURL('image/jpeg', 0.88),
+          d.cameraMetaPrefix + zoomLabel + ' (' + OUTPUT_WIDTH + 'x' + OUTPUT_HEIGHT + ')',
+          null
+        );
+        runAnalysis();
+      }
+
+      function handleFile(file) {
+        var d = t();
+        if (!file || !file.type || file.type.indexOf('image/') !== 0) { showToast(d.fileInvalid, true); return; }
+        var reader = new FileReader();
+        reader.onload = function () {
+          var img = new Image();
+          img.onload = function () {
+            var srcRatio = img.width / img.height;
+            var sw = img.width, sh = img.height;
+            if (srcRatio > TARGET_RATIO) sw = img.height * TARGET_RATIO;
+            else if (srcRatio < TARGET_RATIO) sh = img.width / TARGET_RATIO;
+            var sx = (img.width - sw) / 2, sy = (img.height - sh) / 2;
+            var canvas = els.workCanvas;
+            canvas.width = OUTPUT_WIDTH;
+            canvas.height = OUTPUT_HEIGHT;
+            canvas.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, OUTPUT_WIDTH, OUTPUT_HEIGHT);
+            setImageSource(canvas.toDataURL('image/jpeg', 0.88), file.name + ' 4:3 (' + OUTPUT_WIDTH + 'x' + OUTPUT_HEIGHT + ')', null);
+            showToast(d.toastImgOpt);
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      }
+
+      function loadSample(key) {
+        var d = t();
+        var canvas = els.workCanvas;
+        canvas.width = 1200;
+        canvas.height = 900;
+        drawSampleScene(canvas, key);
+        var labelMap = { construction: d.s1Title, factory: d.s2Title, office: d.s3Title };
+        setImageSource(canvas.toDataURL('image/jpeg', 0.9), d.samplePrefix + (labelMap[key] || key) + ' 4:3', key);
+        runAnalysis();
+      }
+
+      function parseJsonLoose(rawText) {
+        var cleaned = String(rawText).replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/\s*```$/i, '').trim();
+        try { return JSON.parse(cleaned); } catch (e) {
+          var match = cleaned.match(/\{[\s\S]*\}/);
+          if (!match) throw new Error('JSON parse failed');
+          return JSON.parse(match[0]);
+        }
+      }
+      function extractResponseText(json) {
+        var candidates = json && json.candidates;
+        if (!Array.isArray(candidates) || !candidates.length) return '';
+        var parts = candidates[0] && candidates[0].content && candidates[0].content.parts;
+        if (!Array.isArray(parts)) return '';
+        return parts.map(function (p) { return p && p.text ? p.text : ''; }).join('');
+      }
+      function sleep(ms) { return new Promise(function (resolve) { setTimeout(resolve, ms); }); }
+
+      var GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta';
+
+      function resolveGeminiModels(apiKey) {
+        var preferred = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-flash-latest'];
+        return fetch(GEMINI_API_BASE + '/models?key=' + encodeURIComponent(apiKey))
+          .then(function (res) { if (!res.ok) throw new Error('HTTP ' + res.status); return res.json(); })
+          .then(function (data) {
+            if (!data || !Array.isArray(data.models)) return preferred;
+            var available = data.models
+              .filter(function (m) {
+                var name = String(m.name || '').replace(/^models\//, '');
+                var methods = m.supportedGenerationMethods || [];
+                return methods.indexOf('generateContent') !== -1 && name.indexOf('gemini-') === 0 &&
+                  name.indexOf('tts') === -1 && name.indexOf('embedding') === -1 && name.indexOf('imagen') === -1 && name.indexOf('veo') === -1;
+              })
+              .map(function (m) { return String(m.name || '').replace(/^models\//, ''); });
+            var ordered = [];
+            preferred.forEach(function (p) { if (available.indexOf(p) !== -1 && ordered.indexOf(p) === -1) ordered.push(p); });
+            available.forEach(function (a) { if (ordered.indexOf(a) === -1) ordered.push(a); });
+            return ordered.length ? ordered : preferred;
+          })
+          .catch(function () { return preferred; });
+      }
+
+      function callGeminiVision(base64Data, mimeType, apiKey) {
+        return resolveGeminiModels(apiKey).then(function (candidates) {
+          if (state.resolvedModel) {
+            var idx = candidates.indexOf(state.resolvedModel);
+            if (idx !== -1) candidates.splice(idx, 1);
+            candidates.unshift(state.resolvedModel);
+          }
+          var aiLang = t().aiLangName;
+          var promptText = [
+            'You are an expert workplace safety manager AI. Analyze this site image and respond ONLY in JSON format.',
+            'Write ALL text values (riskLevel, summary, emergencyMessage, recommendedPPE, category, title, description, severity, action) strictly in ' + aiLang + '.',
+            'For severity and riskLevel, use one of the levels appropriate to ' + aiLang + ' (equivalent to: CRITICAL/High Risk, HIGH/Medium Risk, MEDIUM/Caution, SAFE).',
+            '{"riskScore":0-100 integer,"riskLevel":"...","summary":"...","emergencyMessage":"...","recommendedPPE":["..."],"hazards":[{"id":"H-1","category":"...","title":"...","description":"...","severity":"...","action":"...","box_2d":[ymin,xmin,ymax,xmax]}]}'
+          ].join('\n');
+          var body = {
+            contents: [{ role: 'user', parts: [{ text: promptText }, { inlineData: { mimeType: mimeType, data: base64Data } }] }],
+            generationConfig: { responseMimeType: 'application/json', temperature: 0.2 }
+          };
+          var lastError = null, i = 0;
+          function tryNextModel() {
+            if (i >= candidates.length) return Promise.reject(lastError || new Error('No available Gemini model found'));
+            var model = candidates[i++];
+            var endpoint = GEMINI_API_BASE + '/models/' + encodeURIComponent(model) + ':generateContent';
+            return fetch(endpoint, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+              body: JSON.stringify(body)
+            }).then(function (res) {
+              if (res.ok) {
+                return res.json().then(function (json) {
+                  var rawText = extractResponseText(json);
+                  if (!rawText) throw new Error('Empty Gemini response');
+                  var parsed = parseJsonLoose(rawText);
+                  state.resolvedModel = model;
+                  parsed._usedModel = model;
+                  return parsed;
+                });
+              }
+              return res.text().catch(function () { return ''; }).then(function (errText) {
+                var plainErr = errText.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
+                lastError = new Error(model + ' HTTP ' + res.status + (plainErr ? ': ' + plainErr : ''));
+                if (res.status === 503 || res.status === 429) {
+                  return sleep(2000).then(function () {
+                    return fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey }, body: JSON.stringify(body) });
+                  }).then(function (retryRes) {
+                    if (retryRes && retryRes.ok) {
+                      return retryRes.json().then(function (json) {
+                        var rawText = extractResponseText(json);
+                        if (!rawText) throw new Error('Empty Gemini response');
+                        var parsed = parseJsonLoose(rawText);
+                        state.resolvedModel = model;
+                        parsed._usedModel = model;
+                        return parsed;
+                      });
+                    }
+                    return sleep(1500).then(tryNextModel);
+                  });
+                }
+                if (res.status === 404 || res.status === 405) return tryNextModel();
+                return Promise.reject(lastError);
+              });
+            });
+          }
+          return tryNextModel();
+        });
+      }
+
+      function runFallbackAnalysis(sampleKey) {
+        var d = t();
+        return {
+          engine: d.engineLocal,
+          riskScore: sampleKey === 'office' ? 68 : 84,
+          riskLevel: sampleKey === 'office' ? d.fallbackLevelMedium : d.fallbackLevelHigh,
+          summary: d.fallbackSummary,
+          emergencyMessage: d.fallbackEmergency,
+          recommendedPPE: d.fallbackPPE,
+          hazards: [{
+            id: 'H-1',
+            category: d.fallbackCat,
+            title: d.fallbackTitle,
+            description: d.fallbackDesc,
+            severity: sampleKey === 'office' ? d.fallbackLevelMedium : d.fallbackLevelHigh,
+            action: d.fallbackAction,
+            box_2d: [250, 250, 750, 750]
+          }]
+        };
+      }
+
+      function runAnalysis() {
+        if (!state.currentImageDataUrl) return;
+        stopSpeech();
+        els.loadingOverlay.classList.remove('hidden');
+        els.analyzeBtn.disabled = true;
+        var apiKey = getApiKey();
+        var base64Data = state.currentImageDataUrl.split(',')[1] || '';
+        var d = t();
+
+        var promise = apiKey
+          ? callGeminiVision(base64Data, state.currentMimeType, apiKey)
+              .then(function (result) { result.engine = d.apiEnginePrefix + ' (' + (result._usedModel || 'auto') + ')'; return result; })
+              .catch(function (apiErr) {
+                console.warn('Gemini API fallback:', apiErr);
+                showToast(t().toastApiFallback + (apiErr && apiErr.message ? apiErr.message : apiErr), true);
+                return runFallbackAnalysis(state.currentSampleKey);
+              })
+          : Promise.resolve(runFallbackAnalysis(state.currentSampleKey));
+
+        promise.then(function (result) {
+          var hazards = (result.hazards || []).map(function (h, i) {
+            return {
+              id: h.id || ('H-' + (i + 1)),
+              category: h.category || d.fallbackCat,
+              title: h.title || d.fallbackTitle,
+              description: h.description || '',
+              severity: h.severity || d.fallbackLevelMedium,
+              action: h.action || d.fallbackAction,
+              box_2d: Array.isArray(h.box_2d) && h.box_2d.length === 4 ? h.box_2d : [200, 200, 500, 500]
+            };
+          });
+          var normalized = {
+            id: 'CHK-' + Date.now(),
+            lang: state.lang,
+            timestamp: new Date().toLocaleString(TTS_LANG_MAP[state.lang] || state.lang),
+            engine: result.engine || d.engineLocal,
+            riskScore: Math.max(0, Math.min(100, Number(result.riskScore != null ? result.riskScore : 50))),
+            riskLevel: result.riskLevel || d.fallbackLevelMedium,
+            summary: result.summary || '',
+            emergencyMessage: result.emergencyMessage || d.emergencyDefault,
+            recommendedPPE: Array.isArray(result.recommendedPPE) ? result.recommendedPPE : [],
+            hazards: hazards,
+            thumbnail: state.currentImageDataUrl,
+            imageMeta: els.imageMeta.textContent,
+            orientation: 'landscape'
+          };
+          state.currentResult = normalized;
+          state.activeHazardId = hazards[0] ? hazards[0].id : null;
+          renderAnalysisResult(normalized);
+          saveHistoryItem(normalized);
+          els.exportJsonBtn.disabled = false;
+        }).finally(function () {
+          els.loadingOverlay.classList.add('hidden');
+          els.analyzeBtn.disabled = false;
+        });
+      }
+
+      function renderAnalysisResult(res) {
+        var d = t();
+        var lr = getLocalizedResult(res);
+        var st = riskStyle(lr.riskLevel);
+        els.scoreValue.textContent = lr.riskScore;
+        els.riskLevelBadge.textContent = lr.riskLevel;
+        els.riskLevelBadge.className = 'inline-block px-3.5 py-1.5 rounded-xl text-sm font-black border ' + st.badge;
+        els.analysisEngineLabel.textContent = d.enginePrefix + lr.engine;
+        els.scoreBar.className = 'h-full transition-all duration-500 ' + st.bar;
+        els.scoreBar.style.width = lr.riskScore + '%';
+        els.summaryText.textContent = lr.summary;
+        els.emergencyBanner.classList.toggle('hidden', !isEmergencyResult(lr));
+        els.emergencyText.textContent = lr.emergencyMessage;
+        els.emergencyScorePill.textContent = d.scorePillPrefix + lr.riskScore + '/100';
+        els.ppeList.innerHTML = lr.recommendedPPE.map(function (p) {
+          return '<span class="px-2.5 py-1 rounded-lg text-xs font-bold bg-sky-950/70 border border-sky-500/40 text-sky-200">' + escapeHtml(p) + '</span>';
+        }).join('');
+        updateSpeechButtons();
+        renderBoxes(lr.hazards);
+        renderHazardCards(lr.hazards);
+      }
+
+      function renderBoxes(hazards) {
+        els.boxesOverlay.innerHTML = '';
+        if (!els.toggleBoxes.checked) return;
+        hazards.forEach(function (h, idx) {
+          var b = h.box_2d;
+          var st = riskStyle(h.severity);
+          var box = document.createElement('button');
+          box.type = 'button';
+          box.dataset.hazardId = h.id;
+          box.className = 'hazard-box pointer-events-auto ' + st.boxBorder + ' ' + st.boxBg + (h.id === state.activeHazardId ? ' active' : '');
+          box.style.top = Math.max(0, Math.min(95, b[0] / 10)) + '%';
+          box.style.left = Math.max(0, Math.min(95, b[1] / 10)) + '%';
+          box.style.width = Math.max(4, (b[3] - b[1]) / 10) + '%';
+          box.style.height = Math.max(4, (b[2] - b[0]) / 10) + '%';
+          box.innerHTML = '<span class="hazard-badge ' + st.badgeBg + '">#' + (idx + 1) + ' ' + escapeHtml(h.severity) + '</span>';
+          box.addEventListener('click', function () { selectHazard(h.id); });
+          els.boxesOverlay.appendChild(box);
+        });
+      }
+
+      function renderHazardCards(hazards) {
+        var d = t();
+        els.hazardCountBadge.textContent = hazards.length + d.countUnit;
+        els.confirmedProgress.textContent = d.confirmed + ' ' + state.confirmedIds.size + '/' + hazards.length;
+        els.hazardList.innerHTML = hazards.map(function (h, idx) {
+          var st = riskStyle(h.severity);
+          return (
+            '<article data-card-id="' + h.id + '" class="rounded-xl border p-4 cursor-pointer ' +
+            (h.id === state.activeHazardId ? 'border-amber-400 bg-slate-800/90' : 'border-slate-800 bg-slate-950/70') + '">' +
+              '<div class="flex items-center justify-between gap-2">' +
+                '<div class="flex items-center gap-2">' +
+                  '<span class="w-6 h-6 rounded-full ' + st.badgeBg + ' text-white text-xs font-black flex items-center justify-center">' + (idx + 1) + '</span>' +
+                  '<span class="text-xs font-bold text-slate-400">' + escapeHtml(h.category) + '</span>' +
+                '</div>' +
+                '<button type="button" data-speak-id="' + h.id + '" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 text-[11px] font-bold border border-slate-700 no-print">🔊 ' + escapeHtml(d.speakItem) + '</button>' +
+              '</div>' +
+              '<h3 class="text-sm font-black text-white mt-2">' + escapeHtml(h.title) + '</h3>' +
+              '<p class="text-xs text-slate-300 mt-1">' + escapeHtml(h.description) + '</p>' +
+              '<p class="text-xs text-amber-300 mt-2">' + escapeHtml(d.actionPrefix + h.action) + '</p>' +
+            '</article>'
+          );
+        }).join('');
+        els.hazardList.querySelectorAll('article[data-card-id]').forEach(function (c) {
+          c.addEventListener('click', function () { selectHazard(c.dataset.cardId); });
+        });
+        els.hazardList.querySelectorAll('button[data-speak-id]').forEach(function (btn) {
+          btn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            var id = btn.getAttribute('data-speak-id');
+            selectHazard(id);
+            speakHazardById(id);
+          });
+        });
+      }
+
+      function selectHazard(id) {
+        state.activeHazardId = id;
+        if (state.currentResult) {
+          var lr = getLocalizedResult(state.currentResult);
+          renderBoxes(lr.hazards);
+          renderHazardCards(lr.hazards);
+        }
+      }
+
+      function escapeHtml(str) {
+        return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      }
+
+      function loadHistory() {
+        try { state.history = JSON.parse(localStorage.getItem(STORAGE_KEYS.HISTORY) || '[]'); } catch (e) { state.history = []; }
+        renderHistory();
+      }
+
+      function saveHistoryItem(item) {
+        state.history = [item].concat(state.history.filter(function (h) { return h.id !== item.id; })).slice(0, 12);
+        try { localStorage.setItem(STORAGE_KEYS.HISTORY, JSON.stringify(state.history)); } catch (e) {}
+        renderHistory();
+      }
+
+      function renderHistory() {
+        var d = t();
+        if (!state.history.length) {
+          els.historyGrid.innerHTML = '<p class="text-xs text-slate-500 col-span-full">' + escapeHtml(d.historyEmpty) + '</p>';
+          return;
+        }
+        els.historyGrid.innerHTML = state.history.map(function (item) {
+          var localizedLevel = d.localizeLevel(item.riskLevel);
+          return (
+            '<div data-hist-id="' + item.id + '" class="rounded-xl border border-slate-800 bg-slate-950 overflow-hidden cursor-pointer">' +
+              '<img src="' + item.thumbnail + '" alt="' + escapeHtml(d.historyImgAlt) + '" class="w-full aspect-[4/3] object-cover" />' +
+              '<div class="p-3">' +
+                '<p class="text-xs font-bold text-white">' + escapeHtml(localizedLevel) + ' ' + item.riskScore + '</p>' +
+                '<p class="text-[11px] text-slate-400 mt-1">' + escapeHtml(item.timestamp) + '</p>' +
+              '</div>' +
+            '</div>'
+          );
+        }).join('');
+        els.historyGrid.querySelectorAll('[data-hist-id]').forEach(function (card) {
+          card.addEventListener('click', function () {
+            var item = state.history.filter(function (h) { return h.id === card.dataset.histId; })[0];
+            if (!item) return;
+            setImageSource(item.thumbnail, item.imageMeta || d.historyMetaFallback, null);
+            state.currentResult = item;
+            state.activeHazardId = item.hazards && item.hazards[0] ? item.hazards[0].id : null;
+            renderAnalysisResult(item);
+            els.exportJsonBtn.disabled = false;
+          });
+        });
+      }
+
+      function exportJson() {
+        if (!state.currentResult) return;
+        var payload = Object.assign({}, state.currentResult);
+        delete payload.thumbnail;
+        var blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url;
+        a.download = 'safeguard-report-' + Date.now() + '.json';
+        a.click();
+        URL.revokeObjectURL(url);
+      }
+
+      function initPWA() {
+        function isStandalone() {
+          return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+        }
+        if (isStandalone() && els.installAppBtn) els.installAppBtn.classList.add('hidden');
+        window.addEventListener('beforeinstallprompt', function (e) {
+          e.preventDefault();
+          deferredInstallPrompt = e;
+          if (els.installAppBtn && !isStandalone()) els.installAppBtn.classList.remove('hidden');
+        });
+        window.addEventListener('appinstalled', function () {
+          deferredInstallPrompt = null;
+          if (els.installAppBtn) els.installAppBtn.classList.add('hidden');
+          showToast(t().toastInstalled);
+        });
+        if (els.installAppBtn) {
+          els.installAppBtn.addEventListener('click', function () {
+            var d = t();
+            if (deferredInstallPrompt) {
+              deferredInstallPrompt.prompt();
+              deferredInstallPrompt.userChoice.then(function () { deferredInstallPrompt = null; });
+              return;
+            }
+            var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+            if (isIOS) showToast(d.toastInstallIOS);
+            else if (!window.isSecureContext) showToast(d.toastInstallHttps, true);
+            else showToast(d.toastInstallMenu);
+          });
+        }
+        if ('serviceWorker' in navigator && window.isSecureContext) {
+          window.addEventListener('load', function () {
+            navigator.serviceWorker.register('./sw.js').catch(function (err) { console.warn('SW registration failed:', err); });
+          });
+        }
+      }
+
+      function bindEvents() {
+        els.speakSummaryBtn.addEventListener('click', speakSummary);
+        els.speakAllHazardsBtn.addEventListener('click', speakAllHazards);
+        els.stopSpeechBtn.addEventListener('click', stopSpeech);
+        if (isSpeechSupported() && typeof window.speechSynthesis.addEventListener === 'function') {
+          window.speechSynthesis.addEventListener('voiceschanged', updateSpeechButtons);
+        }
+
+        els.openLangModalBtn.addEventListener('click', function () { els.langModal.classList.remove('hidden'); });
+        document.querySelectorAll('.lang-choice-btn').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            applyLanguage(btn.getAttribute('data-lang-choice'), true);
+            els.langModal.classList.add('hidden');
+          });
+        });
+
+        var tabs = [[els.tabCamera, els.panelCamera], [els.tabUpload, els.panelUpload], [els.tabSamples, els.panelSamples]];
+        tabs.forEach(function (pair) {
+          pair[0].addEventListener('click', function () {
+            tabs.forEach(function (p) {
+              p[0].className = 'px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold text-slate-300 hover:text-white transition';
+              p[1].classList.add('hidden');
+            });
+            pair[0].className = 'px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold bg-amber-500 text-slate-950 transition';
+            pair[1].classList.remove('hidden');
+          });
+        });
+
+        els.startCameraBtn.addEventListener('click', startCamera);
+        els.captureBtn.addEventListener('click', captureFromCamera);
+        els.overlayCaptureBtn.addEventListener('click', captureFromCamera);
+        els.switchCameraBtn.addEventListener('click', function () { state.facingMode = state.facingMode === 'environment' ? 'user' : 'environment'; startCamera(); });
+        els.overlaySwitchBtn.addEventListener('click', function () { state.facingMode = state.facingMode === 'environment' ? 'user' : 'environment'; startCamera(); });
+        els.overlayCancelBtn.addEventListener('click', function () { stopCamera(true); els.cameraStatus.textContent = t().camStopped; });
+
+        [els.zoomRange, els.overlayZoomRange].forEach(function (inp) {
+          if (inp) inp.addEventListener('input', function (e) { applyZoom(e.target.value); });
+        });
+        [els.resetZoomBtn, els.overlayResetZoomBtn].forEach(function (btn) {
+          if (btn) btn.addEventListener('click', function () { applyZoom(1); });
+        });
+
+        var pinchStartDist = 0, pinchStartZoom = 1;
+        els.cameraOverlayFrame.addEventListener('touchstart', function (e) {
+          if (!state.isCameraReady || e.touches.length !== 2) return;
+          pinchStartDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+          pinchStartZoom = state.zoom;
+        }, { passive: true });
+        els.cameraOverlayFrame.addEventListener('touchmove', function (e) {
+          if (!state.isCameraReady || e.touches.length !== 2 || !pinchStartDist) return;
+          e.preventDefault();
+          var dist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+          applyZoom(pinchStartZoom * (dist / pinchStartDist));
+        }, { passive: false });
+        els.cameraOverlayFrame.addEventListener('touchend', function () { pinchStartDist = 0; }, { passive: true });
+
+        window.addEventListener('resize', scheduleOrientationSync);
+        window.addEventListener('orientationchange', scheduleOrientationSync);
+        if (screen.orientation && typeof screen.orientation.addEventListener === 'function') {
+          screen.orientation.addEventListener('change', scheduleOrientationSync);
+        }
+
+        els.stopCameraBtn.addEventListener('click', function () { stopCamera(true); els.cameraStatus.textContent = t().camStopped; });
+        els.fileInput.addEventListener('change', function (e) { if (e.target.files && e.target.files[0]) handleFile(e.target.files[0]); });
+        document.querySelectorAll('.sample-btn').forEach(function (btn) {
+          btn.addEventListener('click', function () { loadSample(btn.dataset.sample); });
+        });
+        els.analyzeBtn.addEventListener('click', runAnalysis);
+        els.toggleBoxes.addEventListener('change', function () { if (state.currentResult) renderBoxes(getLocalizedResult(state.currentResult).hazards); });
+        els.printReportBtn.addEventListener('click', function () { stopSpeech(); window.print(); });
+        els.exportJsonBtn.addEventListener('click', exportJson);
+        els.clearHistoryBtn.addEventListener('click', function () {
+          stopSpeech();
+          state.history = [];
+          localStorage.removeItem(STORAGE_KEYS.HISTORY);
+          renderHistory();
+        });
+
+        els.openSettingsBtn.addEventListener('click', function () { els.apiKeyInput.value = getApiKey(); els.settingsModal.classList.remove('hidden'); });
+        els.closeSettingsBtn.addEventListener('click', function () { els.settingsModal.classList.add('hidden'); });
+        els.saveApiKeyBtn.addEventListener('click', function () {
+          localStorage.setItem(STORAGE_KEYS.API_KEY, els.apiKeyInput.value.trim());
+          state.resolvedModel = null;
+          updateApiBadge();
+          els.settingsModal.classList.add('hidden');
+          showToast(t().toastApiSaved);
+        });
+        els.clearApiKeyBtn.addEventListener('click', function () {
+          els.apiKeyInput.value = '';
+          localStorage.removeItem(STORAGE_KEYS.API_KEY);
+          state.resolvedModel = null;
+          updateApiBadge();
+          showToast(t().toastApiCleared);
+        });
+      }
+
+      function initLanguage() {
+        var savedLang = null;
+        try { savedLang = localStorage.getItem(STORAGE_KEYS.LANG); } catch (e) {}
+        if (savedLang && I18N[savedLang]) {
+          applyLanguage(savedLang, false);
+        } else {
+          applyLanguage('ja', false);
+          els.langModal.classList.remove('hidden');
+        }
+      }
+
+      initSampleThumbnails();
+      loadHistory();
+      bindEvents();
+      initLanguage();
+      initPWA();
+    })();
+  </script>
+</body>
+</html>
